@@ -1,0 +1,33 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "vigoo/pubs_web/map_port"
+
+import {
+  "vigoo/pubs_web/domain",
+}
+
+// Values
+pub fn destroy_map() -> Unit
+
+pub fn fit_bounds(Double, Double, Double, Double, Bool) -> Unit
+
+pub fn fly_to(Double, Double, Double, Bool) -> Unit
+
+pub fn init_map(initial_style~ : @domain.MapStyle, on_select~ : (String) -> Unit, on_error~ : (String) -> Unit, on_pick_coord~ : (Double, Double) -> Unit) -> Unit
+
+pub fn reset_view(Bool) -> Unit
+
+pub fn set_mode(@domain.MapMode) -> Unit
+
+pub fn set_selected(String) -> Unit
+
+pub fn set_style(@domain.MapStyle) -> Unit
+
+pub fn update_places(String, String) -> Unit
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

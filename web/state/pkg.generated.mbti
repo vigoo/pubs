@@ -1,0 +1,88 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "vigoo/pubs_web/state"
+
+import {
+  "moonbitlang/core/debug",
+  "vigoo/pubs_web/domain",
+}
+
+// Values
+pub fn init_state(capabilities? : @domain.RepoCapabilities) -> (AppState, Array[Effect])
+
+pub fn update(AppState, Msg) -> (AppState, Array[Effect])
+
+// Errors
+
+// Types and methods
+#derive(Eq)
+pub(all) struct AppState {
+  capabilities : @domain.RepoCapabilities
+  catalog : @domain.CatalogSnapshot
+  load_state : @domain.LoadState
+  load_request_id : Int32
+  filters : @domain.FilterState
+  derived : @domain.CatalogView
+  derived_seq : Int32
+  expanded_country : String?
+  expanded_town : String?
+  detail : DetailMode
+  mode : @domain.WorkspaceMode
+  map_mode : @domain.MapMode
+  map_style : @domain.MapStyle
+  map_error : String?
+  mobile_sidebar_open : Bool
+}
+pub fn AppState::selected_place(Self) -> @domain.Place?
+pub fn AppState::selected_place_id(Self) -> String?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DetailMode {
+  Closed
+  Viewing(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Effect {
+  LoadCatalog(Int32)
+  InitMap(@domain.MapStyle)
+  SyncMap(String, String)
+  SetMapSelected(String)
+  SetMapMode(@domain.MapMode)
+  FlyTo(Double, Double, Double, Bool)
+  FitBounds(Double, Double, Double, Double, Bool)
+  ResetMapView(Bool)
+  SetMapStyle(@domain.MapStyle)
+  ScrollSidebarToPlace(String)
+  FocusDetailPanel
+  RestorePlaceFocus(String)
+  SetBodyDetailOpen(Bool)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Msg {
+  CatalogLoaded(Int32, @domain.CatalogSnapshot)
+  CatalogLoadFailed(Int32, @domain.RepoError)
+  RetryLoadCatalog
+  SetQuery(String)
+  SetCategory(@domain.CategoryFilter)
+  ToggleUntappd
+  ToggleBlog
+  ToggleHideClosed
+  ToggleHideGenericTowns
+  SelectCountry(String)
+  SelectTown(String, String)
+  ClearLocation
+  SelectPlace(String)
+  CloseDetail
+  FocusSelectedPlace
+  SetMapStyle(@domain.MapStyle)
+  MapCoordPicked(Double, Double)
+  MapError(String)
+  ClearMapError
+  ToggleMobileSidebar
+  EscapePressed
+}
+
+// Type aliases
+
+// Traits

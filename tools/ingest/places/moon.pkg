@@ -1,0 +1,14 @@
+import {
+  "moonbitlang/core/async",
+  "vigoo/google_places_client" @gplaces,
+  "vigoo/google_places_client/model" @gpmodel,
+  "vigoo/openapi_client_runtime" @runtime,
+  "vigoo/pubs_ingest/geo",
+  "vigoo/pubs_ingest/model",
+  "vigoo/pubs_ingest/timeutil",
+}
+
+import {
+  "vigoo/openapi_client_runtime" @runtime,
+  "vigoo/openapi_client_runtime/testing" @mock,
+} for "test"

@@ -1,0 +1,17 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "vigoo/pubs_ingest/merge"
+
+import {
+  "vigoo/pubs_ingest/model",
+}
+
+// Values
+pub fn build_database(timeline~ : @model.TimelineDataset, untappd~ : @model.UntappdDataset, exposure~ : @model.ExposureDataset, places_cache~ : Map[String, @model.CachedPlace], existing? : @model.Database) -> @model.Database
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

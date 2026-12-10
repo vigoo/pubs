@@ -1,0 +1,8 @@
+import {
+  "moonbit-community/rabbita/cmd",
+  "moonbit-community/rabbita/html",
+  "vigoo/pubs_web/domain",
+  "vigoo/pubs_web/state",
+}
+
+supported_targets = "js"

@@ -1,0 +1,7 @@
+import {
+  "vigoo/pubs_web/domain",
+}
+
+options(
+  targets: { "embedded_js.mbt": [ "js" ] },
+)

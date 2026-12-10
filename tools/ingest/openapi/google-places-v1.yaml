@@ -1,0 +1,94 @@
+openapi: 3.1.0
+info:
+  title: Google Places API (New) - Place Details Subset
+  version: 1.0.0
+servers:
+  - url: https://places.googleapis.com
+paths:
+  /v1/places/{placeId}:
+    get:
+      operationId: getPlace
+      summary: Get Place Details by Google Place ID
+      parameters:
+        - name: placeId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: X-Goog-Api-Key
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-Goog-FieldMask
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Place details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Place"
+components:
+  schemas:
+    LocalizedText:
+      type: object
+      properties:
+        text:
+          type: string
+        languageCode:
+          type: string
+    LatLng:
+      type: object
+      properties:
+        latitude:
+          type: number
+          format: double
+        longitude:
+          type: number
+          format: double
+    AddressComponent:
+      type: object
+      properties:
+        longText:
+          type: string
+        shortText:
+          type: string
+        types:
+          type: array
+          items:
+            type: string
+        languageCode:
+          type: string
+    Place:
+      type: object
+      properties:
+        name:
+          type: string
+        id:
+          type: string
+        displayName:
+          $ref: "#/components/schemas/LocalizedText"
+        primaryType:
+          type: string
+        types:
+          type: array
+          items:
+            type: string
+        formattedAddress:
+          type: string
+        addressComponents:
+          type: array
+          items:
+            $ref: "#/components/schemas/AddressComponent"
+        location:
+          $ref: "#/components/schemas/LatLng"
+        googleMapsUri:
+          type: string
+        websiteUri:
+          type: string
+        businessStatus:
+          type: string

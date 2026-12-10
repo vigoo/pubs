@@ -1,0 +1,14 @@
+name = "vigoo/pubs_ingest"
+
+version = "0.1.0"
+
+license = "Apache-2.0"
+
+description = "Deterministic ingestion and merging tooling for personal craft beer & rock club catalog"
+
+import {
+  "vigoo/google_places_client@0.1.0",
+  "vigoo/openapi_client_runtime@0.1.0",
+}
+
+preferred_target = "native"

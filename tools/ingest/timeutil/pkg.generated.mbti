@@ -1,0 +1,27 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "vigoo/pubs_ingest/timeutil"
+
+// Values
+pub fn compare_timestamps(StringView, StringView) -> Int32
+
+pub fn duration_minutes(StringView, StringView) -> Double
+
+pub fn duration_minutes_checked(StringView, StringView) -> Double?
+
+pub fn is_parseable_timestamp(StringView) -> Bool
+
+pub fn max_timestamp(String, String) -> String
+
+pub fn min_timestamp(String, String) -> String
+
+pub fn parse_timestamp_utc(StringView) -> Int64?
+
+pub fn utc_date_from_unix_ms(Int64) -> String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

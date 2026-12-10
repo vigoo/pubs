@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Hops &amp; Amps — Travel Craft Beer &amp; Rock Club Atlas</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://unpkg.com/maplibre-gl@5.3.0/dist/maplibre-gl.css"
+      rel="stylesheet"
+      crossorigin="anonymous"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main id="map-layer" aria-label="Interactive world map of places"></main>
+    <div id="app"></div>
+
+    <script
+      src="https://unpkg.com/maplibre-gl@5.3.0/dist/maplibre-gl.js"
+      crossorigin="anonymous"
+    ></script>
+    <script src="./catalog_data.js"></script>
+    <script src="./map_bridge.js"></script>
+    <script type="module" src="./_build/js/release/build/app/app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,31 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "vigoo/pubs_web/repo"
+
+import {
+  "vigoo/pubs_web/domain",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct EmbeddedCatalogRepository {
+  // private fields
+}
+pub fn EmbeddedCatalogRepository::new() -> Self
+pub impl CatalogRepository for EmbeddedCatalogRepository
+
+pub struct InMemoryCatalogRepository {
+  // private fields
+}
+pub fn InMemoryCatalogRepository::new(Array[@domain.Place], capabilities? : @domain.RepoCapabilities) -> Self
+pub impl CatalogRepository for InMemoryCatalogRepository
+
+// Type aliases
+
+// Traits
+pub(open) trait CatalogRepository {
+  fn capabilities(Self) -> @domain.RepoCapabilities
+  fn load_catalog(Self, (Result[@domain.CatalogSnapshot, @domain.RepoError]) -> Unit) -> Unit
+}

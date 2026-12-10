@@ -1,0 +1,315 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "vigoo/pubs_web/domain"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn compute_bounds(Array[Place]) -> (Double, Double, Double, Double)?
+
+pub fn compute_catalog_view(Int32, CatalogSnapshot, FilterState, mode? : WorkspaceMode) -> CatalogView
+
+pub fn decode_catalog_json(String) -> Result[CatalogSnapshot, RepoError]
+
+pub fn format_one_decimal(Double) -> String
+
+pub fn is_closed(Place) -> Bool
+
+pub fn is_generic_town(Place) -> Bool
+
+pub fn is_valid_coords(Double, Double) -> Bool
+
+pub fn normalize_text(String) -> String
+
+pub fn place_country(Place) -> String
+
+pub fn place_location_label(Place) -> String
+
+pub fn place_town(Place) -> String
+
+pub fn places_to_geojson(Array[Place]) -> String
+
+pub fn safe_http_url(String) -> String?
+
+pub fn short_date(String) -> String
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct BeerCheckin {
+  checkin_id : String
+  beer_name : String
+  brewery_name : String
+  beer_type : String
+  abv : Double?
+  rating : Double?
+  serving_type : String?
+  created_at : String
+  checkin_url : String?
+  photo_url : String?
+}
+
+#derive(@debug.Debug)
+pub struct CatalogSnapshot {
+  rev : Int32
+  places : Array[Place]
+  by_id : Map[String, Place]
+  // private fields
+}
+pub fn CatalogSnapshot::empty() -> Self
+pub fn CatalogSnapshot::from_places(Array[Place]) -> Self
+pub fn CatalogSnapshot::get(Self, String) -> Place?
+pub fn CatalogSnapshot::remove_place(Self, String) -> Self
+pub fn CatalogSnapshot::upsert_place(Self, Place) -> Self
+pub impl Eq for CatalogSnapshot
+
+pub struct CatalogView {
+  version : Int32
+  counts : CategoryCounts
+  tree_places : Array[Place]
+  map_places : Array[Place]
+  visible_country_count : Int32
+  country_tree : Array[CountryGroup]
+}
+pub fn CatalogView::empty() -> Self
+pub impl Eq for CatalogView
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CategoryCounts {
+  all : Int32
+  craft_beer : Int32
+  rock_club : Int32
+  pub_bar : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CategoryFilter {
+  All
+  CraftBeer
+  RockClub
+  PubBar
+}
+
+pub(all) struct CountryGroup {
+  name : String
+  total : Int32
+  towns : Array[TownGroup]
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct CreatePlaceInput {
+  name : String
+  category : PlaceCategory
+  city : String?
+  country : String?
+  address : String?
+  location : GeoPoint?
+  website : String?
+  notes : String?
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct EnrichmentProposal {
+  job_id : String
+  summary : String
+  patch : PlacePatch
+  sources_consulted : Array[String]
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ExposureMention {
+  id : String
+  name : String
+  named : Bool
+  category : PlaceCategory
+  city : String
+  country : String
+  story_slug : String
+  story_title : String
+  story_url : String
+  published : String
+  website : String?
+  excerpt : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FilterState {
+  query : String
+  category : CategoryFilter
+  only_untappd : Bool
+  only_blog : Bool
+  hide_closed : Bool
+  hide_generic_towns : Bool
+  selected_country : String?
+  selected_town : String?
+}
+pub fn FilterState::default() -> Self
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct GeoPoint {
+  lat : Double
+  lng : Double
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LoadState {
+  Loading
+  Ready
+  Failed(RepoError)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MapMode {
+  Browse
+  PickCoord
+}
+pub fn MapMode::to_wire(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MapStyle {
+  Dark
+  Fiord
+  Liberty
+}
+pub fn MapStyle::to_wire(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MutationState {
+  Idle
+  Saving
+  Enriching(String)
+  ProposalReady(EnrichmentProposal)
+  Error(RepoError)
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum PatchField[T] {
+  Keep
+  Set(T)
+  Clear
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Place {
+  id : String
+  status : PlaceStatus
+  name : String
+  category : PlaceCategory
+  relevance_score : Int32
+  sources : Array[PlaceSource]
+  city : String?
+  country : String?
+  address : String?
+  location : GeoPoint?
+  google_place_id : String?
+  google_maps_uri : String?
+  google_primary_type : String?
+  google_types : Array[String]
+  business_status : String?
+  website : String?
+  visit_count : Int32
+  first_seen : String?
+  last_seen : String?
+  total_duration_minutes : Double
+  untappd_checkin_count : Int32
+  untappd_unique_beers : Int32
+  untappd_avg_rating : Double?
+  untappd_beers : Array[BeerCheckin]
+  exposure_mentions : Array[ExposureMention]
+  photos : Array[String]
+  flags : Array[String]
+  notes : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PlaceCategory {
+  CraftBeer
+  RockClub
+  PubBar
+  Other(String)
+}
+pub fn PlaceCategory::css_key(Self) -> String
+pub fn PlaceCategory::from_wire(String) -> Self
+pub fn PlaceCategory::label(Self) -> String
+pub fn PlaceCategory::to_wire(Self) -> String
+pub impl @json.FromJson for PlaceCategory
+pub impl @json.ToJson for PlaceCategory
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct PlacePatch {
+  name : String?
+  category : PlaceCategory?
+  status : PlaceStatus?
+  city : PatchField[String]
+  country : PatchField[String]
+  address : PatchField[String]
+  location : PatchField[GeoPoint]
+  website : PatchField[String]
+  business_status : PatchField[String]
+  flags : Array[String]?
+  notes : PatchField[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PlaceSource {
+  Timeline
+  Untappd
+  Exposure
+  Manual
+  Agent
+  Other(String)
+}
+pub fn PlaceSource::from_wire(String) -> Self
+pub fn PlaceSource::label(Self) -> String
+pub fn PlaceSource::to_wire(Self) -> String
+pub impl @json.FromJson for PlaceSource
+pub impl @json.ToJson for PlaceSource
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PlaceStatus {
+  Inbox
+  Included
+  Ignored
+  Other(String)
+}
+pub fn PlaceStatus::from_wire(String) -> Self
+pub fn PlaceStatus::to_wire(Self) -> String
+pub impl @json.FromJson for PlaceStatus
+pub impl @json.ToJson for PlaceStatus
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RepoCapabilities {
+  can_create : Bool
+  can_edit : Bool
+  can_triage : Bool
+  can_enrich : Bool
+}
+pub fn RepoCapabilities::read_only() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RepoError {
+  Unauthorized
+  Conflict(String)
+  NotFound
+  Network(String)
+  Decode(String)
+}
+pub fn RepoError::message(Self) -> String
+
+pub(all) struct TownGroup {
+  name : String
+  places : Array[Place]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkspaceMode {
+  Browse
+  TriageInbox
+}
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,21 @@
+import {
+  "moonbitlang/core/argparse",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/string",
+  "vigoo/openapi_client_runtime" @runtime,
+  "vigoo/openapi_client_runtime/transport/core_async",
+  "vigoo/pubs_ingest/exposure",
+  "vigoo/pubs_ingest/merge",
+  "vigoo/pubs_ingest/model",
+  "vigoo/pubs_ingest/places",
+  "vigoo/pubs_ingest/timeline",
+  "vigoo/pubs_ingest/timeutil",
+  "vigoo/pubs_ingest/untappd",
+}
+
+supported_targets = "native"
+
+pkgtype(kind: "executable")

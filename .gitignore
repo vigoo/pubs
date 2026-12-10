@@ -1,0 +1,20 @@
+# Personal data exports & generated catalogs (NEVER commit)
+/Timeline.json
+/untappd-checkins.csv
+/data/
+/web/catalog.json
+/web/catalog_data.js
+
+# Secrets & local environment
+.env
+.env.*
+
+# MoonBit build outputs & dependency caches
+_build/
+.mooncakes/
+target/
+*.tmp
+*.tmp.*
+
+# OS & editor files
+.DS_Store

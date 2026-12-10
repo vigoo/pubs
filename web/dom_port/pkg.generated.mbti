@@ -1,0 +1,21 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "vigoo/pubs_web/dom_port"
+
+// Values
+pub fn focus_detail_panel() -> Unit
+
+pub fn focus_place_card(String) -> Unit
+
+pub fn on_escape_key(() -> Unit) -> () -> Unit
+
+pub fn scroll_sidebar_to_place(String) -> Unit
+
+pub fn set_body_detail_open(Bool) -> Unit
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

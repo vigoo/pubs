@@ -1,0 +1,5 @@
+import {
+  "vigoo/pubs_web/domain",
+}
+
+supported_targets = "js"

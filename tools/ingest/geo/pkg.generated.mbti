@@ -1,0 +1,31 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "vigoo/pubs_ingest/geo"
+
+import {
+  "vigoo/pubs_ingest/model",
+}
+
+// Values
+pub fn haversine_meters(@model.GeoPoint, @model.GeoPoint) -> Double
+
+pub fn is_finite(Double) -> Bool
+
+pub fn is_valid_coords(Double, Double) -> Bool
+
+pub fn is_within_rough_radius(@model.GeoPoint, @model.GeoPoint, radius_meters~ : Double) -> Bool
+
+pub fn levenshtein_bounded(String, String, Int32) -> Int32
+
+pub fn normalize_country(String) -> String
+
+pub fn normalize_name(String) -> String
+
+pub fn parse_geo_uri(StringView) -> @model.GeoPoint?
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

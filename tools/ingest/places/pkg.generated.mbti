@@ -1,0 +1,29 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "vigoo/pubs_ingest/places"
+
+import {
+  "moonbitlang/core/debug",
+  "vigoo/openapi_client_runtime",
+}
+
+// Values
+pub const PLACES_FIELD_MASK : String = "id,displayName,primaryType,types,formattedAddress,addressComponents,location,googleMapsUri,websiteUri,businessStatus"
+
+pub fn place_to_cached(String, @vigoo/google_places_client/model.Place, String) -> @vigoo/pubs_ingest/model.CachedPlace
+
+pub async fn[T : @openapi_client_runtime.Transport] resolve_places_into_cache(Array[@vigoo/pubs_ingest/model.TimelinePlace], cache~ : Map[String, @vigoo/pubs_ingest/model.CachedPlace], transport~ : T, api_key~ : String, fetched_at~ : String, min_duration_minutes? : Double, limit? : Int32, concurrency? : Int32, delay_ms? : Int32, checkpoint_every? : Int32, refresh_not_found_before? : String, on_checkpoint? : async (Map[String, @vigoo/pubs_ingest/model.CachedPlace]) -> Unit, on_log? : (String) -> Unit) -> ResolveStats
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct ResolveStats {
+  resolved : Int32
+  not_found : Int32
+  failed : Int32
+  aborted_auth : Bool
+}
+
+// Type aliases
+
+// Traits

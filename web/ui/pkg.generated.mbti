@@ -1,0 +1,24 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "vigoo/pubs_web/ui"
+
+import {
+  "moonbit-community/rabbita/cmd",
+  "moonbit-community/rabbita/html",
+  "vigoo/pubs_web/domain",
+  "vigoo/pubs_web/state",
+}
+
+// Values
+pub fn view_detail_panel(@domain.Place, @cmd.Emit[@state.Msg]) -> @html.Html
+
+pub fn view_map_banner(String?, @cmd.Emit[@state.Msg]) -> @html.Html
+
+pub fn view_sidebar(@state.AppState, @cmd.Emit[@state.Msg]) -> @html.Html
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
