@@ -13,8 +13,6 @@
 Timeline.json
 /data/
 untappd-checkins.csv
-/web/catalog.json
-/web/catalog_data.js
 /web-dist/
 /.golem/
 /.golem-rc1-sdk/

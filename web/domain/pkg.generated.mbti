@@ -7,9 +7,13 @@ import {
 }
 
 // Values
+pub fn backup_download_filename(String) -> String
+
 pub fn compute_bounds(Array[Place]) -> (Double, Double, Double, Double)?
 
 pub fn compute_catalog_view(Int32, CatalogSnapshot, FilterState, mode? : WorkspaceMode) -> CatalogView
+
+pub fn decode_backup_json(String) -> Result[BackupSnapshot, RepoError]
 
 pub fn decode_catalog_json(String) -> Result[CatalogSnapshot, RepoError]
 
@@ -44,6 +48,26 @@ pub fn strip_null_object_fields(@json.Json) -> @json.Json
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct BackupSnapshot {
+  format : String
+  schema_version : Int32
+  exported_at : String
+  exported_by : String
+  next_manual_seq : Int32
+  places : Array[Place]
+  tombstones : Array[TombstoneEntry]
+  deleted_places : Array[Place]
+  sync_config : BackupSyncConfig?
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct BackupSyncConfig {
+  enabled : Bool
+  interval_secs : Int32
+  rss_url_masked : String?
+}
+
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct BeerCheckin {
   checkin_id : String
@@ -116,7 +140,6 @@ pub(all) struct CreatePlaceInput {
   website : String?
   notes : String?
 }
-pub fn CreatePlaceInput::to_backend_json(Self) -> @json.Json
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct EnrichmentProposal {
@@ -271,7 +294,6 @@ pub(all) struct PlacePatch {
   notes : PatchField[String]
 }
 pub fn PlacePatch::keep_all() -> Self
-pub fn PlacePatch::to_backend_json(Self) -> @json.Json
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PlaceSource {
@@ -317,7 +339,6 @@ pub(all) struct QuickAddDraft {
   warnings : Array[String]
   confidence : String
 }
-pub fn QuickAddDraft::to_backend_json(Self) -> @json.Json
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct QuickAddRequest {
@@ -325,7 +346,6 @@ pub(all) struct QuickAddRequest {
   city_hint : String?
   country_hint : String?
 }
-pub fn QuickAddRequest::to_backend_json(Self) -> @json.Json
 
 #derive(Eq, @debug.Debug)
 pub(all) struct RepoCapabilities {
@@ -353,6 +373,22 @@ pub(all) enum RepoError {
 }
 pub fn RepoError::message(Self) -> String
 
+#derive(Eq, @debug.Debug)
+pub(all) enum RestoreMode {
+  ReplaceAll
+  Merge
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct RestoreReport {
+  places_restored : Int32
+  places_removed : Int32
+  tombstones_restored : Int32
+  sync_schedule_updated : Bool
+  background_hydration_queued : Bool
+  warnings : Array[String]
+}
+
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct SessionInfo {
   authenticated : Bool
@@ -369,7 +405,6 @@ pub(all) struct SyncScheduleRequest {
   enabled : Bool
   interval_secs : Int32
 }
-pub fn SyncScheduleRequest::to_backend_json(Self) -> @json.Json
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct SyncStatus {

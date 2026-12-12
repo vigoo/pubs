@@ -10,12 +10,6 @@ import {
 // Errors
 
 // Types and methods
-pub struct EmbeddedCatalogRepository {
-  // private fields
-}
-pub fn EmbeddedCatalogRepository::new() -> Self
-pub impl CatalogRepository for EmbeddedCatalogRepository
-
 pub struct GolemHttpRepository {
   // private fields
 }
@@ -50,4 +44,6 @@ pub(open) trait CatalogRepository {
   fn sync_untappd_csv(Self, String, (Result[@domain.ImportReport, @domain.RepoError]) -> Unit) -> Unit
   fn sync_untappd_rss(Self, String?, (Result[@domain.ImportReport, @domain.RepoError]) -> Unit) -> Unit
   fn configure_sync_schedule(Self, @domain.SyncScheduleRequest, (Result[@domain.SyncStatus, @domain.RepoError]) -> Unit) -> Unit
+  fn export_backup(Self, (Result[(@domain.BackupSnapshot, String), @domain.RepoError]) -> Unit) -> Unit
+  fn restore_backup(Self, @domain.BackupSnapshot, @domain.RestoreMode, (Result[@domain.RestoreReport, @domain.RepoError]) -> Unit) -> Unit
 }

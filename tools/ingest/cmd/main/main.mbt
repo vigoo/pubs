@@ -179,31 +179,6 @@ fn build_cli() -> @argparse.Command {
       ),
     ],
   )
-  let export_web_cmd = @argparse.Command(
-    "export-web",
-    about="Export a compact JSON catalog of classified venues for the web frontend",
-    options=[
-      @argparse.OptionArg(
-        "db",
-        long="db",
-        default_values=["../../data/database.json"],
-        about="Path to database.json",
-      ),
-      @argparse.OptionArg(
-        "out",
-        long="out",
-        default_values=["../../web/catalog.json"],
-        about="Output path for compact web catalog JSON",
-      ),
-    ],
-    flags=[
-      @argparse.FlagArg(
-        "include-other",
-        long="include-other",
-        about="Also include unclassified 'other' Timeline places",
-      ),
-    ],
-  )
   let push_cmd = @argparse.Command(
     "push",
     about="Push classified venues from local database.json into a Golem Pubs backend",
@@ -258,7 +233,7 @@ fn build_cli() -> @argparse.Command {
     about="Deterministic ingestion and merging tool for personal craft beer & rock club catalog",
     version="0.1.0",
     subcommand_required=true,
-    subcommands=[build_cmd, resolve_cmd, stats_cmd, export_web_cmd, push_cmd],
+    subcommands=[build_cmd, resolve_cmd, stats_cmd, push_cmd],
   )
 }
 
@@ -491,43 +466,6 @@ async fn run_stats(m : @argparse.Matches) -> Unit {
 }
 
 ///|
-async fn run_export_web(m : @argparse.Matches) -> Unit {
-  let db_path = get_opt(m, "db", "../../data/database.json")
-  let out_path = get_opt(m, "out", "../../web/catalog.json")
-  let include_other = get_flag(m, "include-other")
-  let raw = @fs.read_text(db_path)
-  let j = @json.parse(raw)
-  let db : @model.Database = @json.from_json(j)
-  let web_places : Array[@model.PlaceCandidate] = []
-  for c in db.candidates {
-    if !include_other && c.category == "other" {
-      continue
-    }
-    if c.status == "ignored" {
-      continue
-    }
-    web_places.push({ ..c, timeline_visits: [], })
-  }
-  let out_json = @json.to_json(web_places).stringify()
-  atomic_write_text(out_path, out_json)
-  let js_path = if out_path.has_suffix(".json") {
-    let prefix = out_path.strip_suffix(".json").unwrap().to_owned()
-    "\{prefix}_data.js"
-  } else {
-    "\{out_path}.js"
-  }
-  // Escape `<` and JS line/paragraph separators so inline `<script>` embedding is airtight
-  let safe_js_json = out_json
-    .replace_all(old="<", new="\\u003c")
-    .replace_all(old="\u{2028}", new="\\u2028")
-    .replace_all(old="\u{2029}", new="\\u2029")
-  atomic_write_text(js_path, "window.__PUBS_CATALOG__ = \{safe_js_json};\n")
-  println(
-    "Exported \{web_places.length()} places (\{out_json.length()} chars) to \{out_path} and \{js_path}",
-  )
-}
-
-///|
 async fn main {
   let cmd = build_cli()
   let raw_args = @env.args()
@@ -549,7 +487,6 @@ async fn main {
           Some(("build", sub)) => run_build(sub)
           Some(("resolve-places", sub)) => run_resolve(sub)
           Some(("stats", sub)) => run_stats(sub)
-          Some(("export-web", sub)) => run_export_web(sub)
           Some(("push", sub)) => run_push(sub)
           _ => println(cmd.render_help())
         }

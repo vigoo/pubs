@@ -26,6 +26,7 @@ pub(all) enum ActiveModal {
   QuickAddModal(QuickAddState)
   SyncModal(SyncModalState)
   TombstonesModal(TombstonesModalState)
+  BackupModal(BackupModalState)
 }
 
 #derive(Eq)
@@ -62,6 +63,30 @@ pub fn AppState::is_modal_busy(Self) -> Bool
 pub fn AppState::is_picking_coord(Self) -> Bool
 pub fn AppState::selected_place(Self) -> @domain.Place?
 pub fn AppState::selected_place_id(Self) -> String?
+
+#derive(@debug.Debug)
+pub struct BackupFilePayload {
+  rev : Int32
+  filename : String
+  byte_len : Int32
+  snapshot : @domain.BackupSnapshot
+}
+pub fn BackupFilePayload::new(String, Int32, @domain.BackupSnapshot) -> Self
+pub impl Eq for BackupFilePayload
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BackupModalState {
+  exporting : Bool
+  last_export_summary : String?
+  file_read_seq : Int32
+  file_payload : BackupFilePayload?
+  restore_mode : @domain.RestoreMode
+  replace_confirmed : Bool
+  restoring : Bool
+  last_report : @domain.RestoreReport?
+  error : String?
+}
+pub fn BackupModalState::initial() -> Self
 
 #derive(@debug.Debug)
 pub struct CsvPayload {
@@ -122,6 +147,8 @@ pub(all) enum Effect {
   NavigateSameOrigin(String)
   SetLocalTestAuth(Bool)
   ReadCsvFile(Int32, String)
+  ReadBackupJsonFile(Int32, Int32, String)
+  DownloadJsonFile(String, String)
   ClearFileInput(String)
   CreatePlace(Int32, @domain.CreatePlaceInput)
   UpdatePlace(String, Int32, @domain.PlacePatch)
@@ -138,6 +165,8 @@ pub(all) enum Effect {
   SyncUntappdCsv(Int32, String)
   SyncUntappdRss(Int32, String?)
   ConfigureSyncSchedule(Int32, @domain.SyncScheduleRequest)
+  ExportBackup(Int32)
+  RestoreBackup(Int32, @domain.BackupSnapshot, @domain.RestoreMode)
 }
 
 #derive(Eq, @debug.Debug)
@@ -259,6 +288,18 @@ pub(all) enum Msg {
   SubmitSyncSchedule
   SyncScheduleSaved(Int32, @domain.SyncStatus)
   SyncScheduleFailed(Int32, @domain.RepoError)
+  OpenBackupModal
+  ExportBackupClicked
+  BackupExported(Int32, @domain.BackupSnapshot, String)
+  BackupExportFailed(Int32, @domain.RepoError)
+  BackupFileSelected
+  BackupFileRead(Int32, Int32, String, String)
+  BackupFileError(Int32, Int32, String)
+  SetRestoreMode(@domain.RestoreMode)
+  SetReplaceConfirmed(Bool)
+  SubmitRestoreBackup
+  BackupRestored(Int32, @domain.RestoreReport)
+  BackupRestoreFailed(Int32, @domain.RepoError)
   CloseModal
 }
 

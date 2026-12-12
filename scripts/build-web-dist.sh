@@ -19,7 +19,6 @@ cp "$ROOT_DIR/web/_build/js/release/build/vigoo/pubs_web/app/app.js" "$STAGE_DIR
 # Rewrite index.html to load ./app.js directly from WebAssetsAgent
 sed \
   -e 's|./_build/js/release/build/vigoo/pubs_web/app/app.js|./app.js|g' \
-  -e '/catalog_data\.js/d' \
   "$ROOT_DIR/web/index.html" > "$STAGE_DIR/index.html"
 
 if ! grep -q 'src="./app.js"' "$STAGE_DIR/index.html"; then

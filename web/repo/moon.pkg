@@ -11,11 +11,6 @@ import {
 supported_targets = "js"
 
 options(
-  "allow-experimental-packages": [
-    "moonbitlang/core/async/js_async",
-  ],
-  targets: {
-    "embedded_js.mbt": [ "js" ],
-    "golem_http_js.mbt": [ "js" ],
-  },
+  "allow-experimental-packages": [ "moonbitlang/core/async/js_async" ],
+  targets: { "golem_http_js.mbt": [ "js" ] },
 )
