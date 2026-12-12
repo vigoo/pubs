@@ -308,10 +308,23 @@ test "Backup & Restore modal enforces editor gating, ReplaceAll confirmation, an
     e4,
     [DownloadJsonFile("hops-and-amps-backup-2026-12-12.json", sample_backup_json)],
   )
-  // Restore flow with ReplaceAll confirmation guard
+  // Restore flow with per-read seq guard (M6) and ReplaceAll confirmation guard
+  let (s4b, e4b) = @state.update(s4, BackupFileSelected)
+  assert_eq(e4b, [ReadBackupJsonFile(1, 1, "backup-json-input")])
+  // Stale read_seq (0) is ignored; matching read_seq (1) populates file_payload
+  let (s4c, _) = @state.update(
+    s4b,
+    BackupFileRead(1, 0, "stale.json", sample_backup_json),
+  )
+  assert_true(
+    match s4c.modal {
+      BackupModal(bm) => bm.file_payload is None
+      _ => false
+    },
+  )
   let (s5, _) = @state.update(
-    s4,
-    BackupFileRead(1, "backup.json", sample_backup_json),
+    s4c,
+    BackupFileRead(1, 1, "backup.json", sample_backup_json),
   )
   let (s6, _) = @state.update(s5, SetRestoreMode(ReplaceAll))
   // Unconfirmed ReplaceAll must be blocked
@@ -326,6 +339,13 @@ test "Backup & Restore modal enforces editor gating, ReplaceAll confirmation, an
   let (s8, _) = @state.update(s7, SetReplaceConfirmed(true))
   let (s9, e9) = @state.update(s8, SubmitRestoreBackup)
   assert_true(e9.length() == 1 && e9[0] is RestoreBackup(1, _, ReplaceAll))
+  // Auth expiry (M5) closes BackupModal so user is never trapped behind dead buttons
+  let (s9_auth_err, _) = @state.update(
+    s9,
+    BackupRestoreFailed(1, Unauthorized),
+  )
+  assert_eq(s9_auth_err.modal, NoModal)
+  assert_false(s9_auth_err.capabilities.can_edit)
   let rep : @domain.RestoreReport = {
     places_restored: 10,
     places_removed: 2,
@@ -337,5 +357,6 @@ test "Backup & Restore modal enforces editor gating, ReplaceAll confirmation, an
   let (s10, e10) = @state.update(s9, BackupRestored(1, rep))
   assert_true(e10.contains(ClearFileInput("backup-json-input")))
   assert_true(e10.any(fn(eff) { eff is LoadCatalog(_) }))
+  assert_eq(s10.enrichment, NoEnrichment)
   assert_true(s10.toast is Some(_))
 }

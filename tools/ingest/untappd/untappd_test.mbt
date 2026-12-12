@@ -35,6 +35,7 @@ test "parse_untappd rejects CSV missing required Untappd columns" {
     false
   } catch {
     @untappd.UntappdError::MissingRequiredHeaders(_) => true
+    @untappd.UntappdError::MalformedCsv(_) => false
   }
   assert_true(failed)
 }

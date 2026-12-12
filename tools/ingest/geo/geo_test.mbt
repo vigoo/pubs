@@ -54,4 +54,8 @@ test "normalize_country, normalize_name, and levenshtein_bounded" {
   assert_eq(@geo.normalize_name("Craft Bar 🍺"), "craft bar")
   assert_eq(@geo.normalize_name("Þórðarson"), "thordarson")
   assert_eq(@geo.normalize_name("ＢＡＲ：１"), "bar 1")
+  assert_eq(@geo.normalize_name("Paralŀel"), "parallel")
+  assert_eq(@geo.normalize_country("TÜRKİYE"), "Turkey")
+  assert_eq(@geo.normalize_country("O\u{0308}sterreich"), "Austria")
+  assert_eq(@geo.normalize_country("ΕΛΛΑΔΑ"), "Greece")
 }

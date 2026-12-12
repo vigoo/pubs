@@ -46,6 +46,7 @@ pub struct CatalogAgent {
   pending_pub_hydrations : Map[String, Bool]
   pending_country_rebuilds : Map[String, String]
   mut hydration_generation : Int
+  mut hydration_fail_streak : Int
   mut next_manual_seq : Int
 }
 
@@ -60,6 +61,7 @@ fn CatalogAgent::new(config : @config.Config[CatalogConfig]) -> CatalogAgent {
     pending_pub_hydrations: Map([]),
     pending_country_rebuilds: Map([]),
     hydration_generation: 0,
+    hydration_fail_streak: 0,
     next_manual_seq: 1,
   }
 }
@@ -124,6 +126,7 @@ pub fn CatalogAgent::load_snapshot(
         pending_pub_hydrations: Map([]),
         pending_country_rebuilds: Map([]),
         hydration_generation: 0,
+        hydration_fail_streak: 0,
         next_manual_seq: snap.next_manual_seq,
       }
     }
@@ -143,6 +146,7 @@ pub fn CatalogAgent::load_snapshot(
         pending_pub_hydrations: snap.pending_pub_hydrations,
         pending_country_rebuilds: snap.pending_country_rebuilds,
         hydration_generation: snap.hydration_generation,
+        hydration_fail_streak: 0,
         next_manual_seq: snap.next_manual_seq,
       }
     }
@@ -1846,10 +1850,15 @@ async fn CatalogAgent::hydrate_single_pub(
         None => (None, None)
       }
   }
-  match
+  let rpc_res : Result[Unit, ApiError] = try {
     PubAgentClient::scoped(id, async fn(pub_agent) {
       pub_agent.restore_from_backup(place_opt, tombstone_opt, actor)
-    }) {
+    })
+  } catch {
+    err if @asyncCore.is_being_cancelled() => raise err
+    err => Err(Upstream("PubAgent '\{id}' restore RPC failed: \{repr(err)}"))
+  }
+  match rpc_res {
     Ok(_) => {
       self.pending_pub_hydrations.remove(id)
       Ok(())
@@ -1893,15 +1902,31 @@ async fn CatalogAgent::rebuild_single_country_hierarchy(
       None => desired_towns[tk] = (tn, [place_to_summary(p)])
     }
   }
-  let existing_towns = CountryAgentClient::scoped(ck, async fn(c) {
-    c.list_towns()
-  })
+  let existing_towns : Array[TownSummary] = try {
+    CountryAgentClient::scoped(ck, async fn(c) { c.list_towns() })
+  } catch {
+    err if @asyncCore.is_being_cancelled() => raise err
+    err =>
+      return Err(
+        Upstream("CountryAgent '\{ck}' list_towns RPC failed: \{repr(err)}"),
+      )
+  }
   for old_t in existing_towns {
     if !desired_towns.contains(old_t.town_key) {
-      match
+      let clear_res : Result[TownSummary, ApiError] = try {
         TownAgentClient::scoped(ck, old_t.town_key, async fn(t) {
           t.replace_all_pubs(cn, old_t.name, [])
-        }) {
+        })
+      } catch {
+        err if @asyncCore.is_being_cancelled() => raise err
+        err =>
+          Err(
+            Upstream(
+              "TownAgent '\{ck}/\{old_t.town_key}' clear RPC failed: \{repr(err)}",
+            ),
+          )
+      }
+      match clear_res {
         Ok(_) => ()
         Err(e) => return Err(e)
       }
@@ -1910,18 +1935,34 @@ async fn CatalogAgent::rebuild_single_country_hierarchy(
   let town_summaries : Array[TownSummary] = []
   for tk, entry in desired_towns {
     let (tn, pubs) = entry
-    match
+    let town_res : Result[TownSummary, ApiError] = try {
       TownAgentClient::scoped(ck, tk, async fn(t) {
         t.replace_all_pubs(cn, tn, pubs)
-      }) {
+      })
+    } catch {
+      err if @asyncCore.is_being_cancelled() => raise err
+      err =>
+        Err(
+          Upstream("TownAgent '\{ck}/\{tk}' replace RPC failed: \{repr(err)}"),
+        )
+    }
+    match town_res {
       Ok(ts) => town_summaries.push(ts)
       Err(e) => return Err(e)
     }
   }
-  match
+  let country_res : Result[CountrySummary, ApiError] = try {
     CountryAgentClient::scoped(ck, async fn(c) {
       c.replace_all_towns(cn, town_summaries)
-    }) {
+    })
+  } catch {
+    err if @asyncCore.is_being_cancelled() => raise err
+    err =>
+      Err(
+        Upstream("CountryAgent '\{ck}' replace_all_towns RPC failed: \{repr(err)}"),
+      )
+  }
+  match country_res {
     Ok(_) => {
       self.pending_country_rebuilds.remove(ck)
       Ok(())
@@ -2001,25 +2042,27 @@ pub async fn CatalogAgent::export_backup(
     tombstones.push(ts)
     match self.deleted_places.get(pub_id) {
       Some(dp) => deleted_places.push({ ..dp, status: Deleted })
-      None => {
-        // Best-effort fetch from PubAgent for tombstones created before v2 snapshot caching
-        let fetched : Place? = try {
-          match
-            PubAgentClient::scoped(pub_id, async fn(pa) {
-              pa.get_deleted_place()
-            }) {
-            Ok(Some(dp)) => Some({ ..dp, status: Deleted })
+      None =>
+        // Never query an unhydrated PubAgent whose stale pre-restore data hasn't been wiped yet
+        if !self.pending_pub_hydrations.contains(pub_id) {
+          // Best-effort fetch from PubAgent for tombstones created before v2 snapshot caching
+          let fetched : Place? = try {
+            match
+              PubAgentClient::scoped(pub_id, async fn(pa) {
+                pa.get_deleted_place()
+              }) {
+              Ok(Some(dp)) => Some({ ..dp, status: Deleted })
+              _ => None
+            }
+          } catch {
+            err if @asyncCore.is_being_cancelled() => raise err
             _ => None
           }
-        } catch {
-          err if @asyncCore.is_being_cancelled() => raise err
-          _ => None
+          if fetched is Some(dp) {
+            self.deleted_places[pub_id] = dp
+            deleted_places.push(dp)
+          }
         }
-        if fetched is Some(dp) {
-          self.deleted_places[pub_id] = dp
-          deleted_places.push(dp)
-        }
-      }
     }
   }
   tombstones.sort_by((a, b) => a.pub_id.compare(b.pub_id))
@@ -2107,8 +2150,10 @@ pub async fn CatalogAgent::restore_backup(
       ),
     )
   }
-  if backup.next_manual_seq < 1 {
-    return Err(Validation("Backup next_manual_seq must be >= 1."))
+  if backup.next_manual_seq < 1 || backup.next_manual_seq > 1_000_000_000 {
+    return Err(
+      Validation("Backup next_manual_seq must be between 1 and 1000000000."),
+    )
   }
 
   // Phase 1: Validate & sanitize every entry before mutating ANY live state
@@ -2156,6 +2201,11 @@ pub async fn CatalogAgent::restore_backup(
       Ok(ok_dp) => { ..ok_dp, status: Deleted }
       Err(e) => return Err(e)
     }
+    if clean_deleted.contains(dp.id) {
+      return Err(
+        Validation("Backup contains duplicate deleted_places id '\{dp.id}'."),
+      )
+    }
     if clean_tombstones.contains(dp.id) {
       clean_deleted[dp.id] = dp
     }
@@ -2187,12 +2237,17 @@ pub async fn CatalogAgent::restore_backup(
       for id, dp in self.deleted_places {
         next_deleted[id] = dp
       }
-      // Apply tombstones from backup (superseding any matching active place)
+      // Apply tombstones from backup (superseding any matching active place while preserving its record for Trash restore)
       for id, ts in clean_tombstones {
+        let prev_active = next_places.get(id)
         next_places.remove(id)
         next_tombstones[id] = ts
-        if clean_deleted.get(id) is Some(dp) {
-          next_deleted[id] = dp
+        match clean_deleted.get(id) {
+          Some(dp) => next_deleted[id] = dp
+          None =>
+            if prev_active is Some(old_p) {
+              next_deleted[id] = { ..old_p, status: Deleted }
+            }
         }
       }
       // Apply places from backup (restoring any previously tombstoned IDs that are active in backup)
@@ -2293,12 +2348,13 @@ pub async fn CatalogAgent::restore_backup(
     self.pending_country_rebuilds[ck] = cn
   }
   self.hydration_generation += 1
+  self.hydration_fail_streak = 0
   let cur_gen = self.hydration_generation
 
-  // Phase 4: Reconcile SyncAgent schedule if backup included one
+  // Phase 4: Reconcile SyncAgent schedule on ReplaceAll only (Merge must not pause/overwrite live sync schedules)
   let warnings : Array[String] = []
   let mut sync_schedule_updated = false
-  if backup.sync_config is Some(sc) {
+  if request.mode == ReplaceAll && backup.sync_config is Some(sc) {
     let cur_sync_res : Result[SyncStatus, ApiError] = try {
       SyncAgentClient::scoped(async fn(sync) { sync.get_status() })
     } catch {
@@ -2370,6 +2426,26 @@ pub async fn CatalogAgent::restore_backup(
     if !self.pending_pub_hydrations.is_empty() ||
       !self.pending_country_rebuilds.is_empty() {
       background_hydration_queued = true
+      try {
+        CatalogAgentClient::scoped(client => {
+          let now = @systemClock.now()
+          client.schedule_hydrate_backup_batch(
+            @systemClock.Instant::{ seconds: now.seconds + 1L, nanoseconds: 0 },
+            cur_gen,
+            actor,
+          )
+        })
+      } catch {
+        err if @asyncCore.is_being_cancelled() => raise err
+        err =>
+          warnings.push(
+            "Background hydration scheduling failed (will hydrate on demand): \{repr(err)}",
+          )
+      }
+    }
+  } else {
+    background_hydration_queued = true
+    try {
       CatalogAgentClient::scoped(client => {
         let now = @systemClock.now()
         client.schedule_hydrate_backup_batch(
@@ -2378,17 +2454,13 @@ pub async fn CatalogAgent::restore_backup(
           actor,
         )
       })
+    } catch {
+      err if @asyncCore.is_being_cancelled() => raise err
+      err =>
+        warnings.push(
+          "Background hydration scheduling failed (will hydrate on demand): \{repr(err)}",
+        )
     }
-  } else {
-    background_hydration_queued = true
-    CatalogAgentClient::scoped(client => {
-      let now = @systemClock.now()
-      client.schedule_hydrate_backup_batch(
-        @systemClock.Instant::{ seconds: now.seconds + 1L, nanoseconds: 0 },
-        cur_gen,
-        actor,
-      )
-    })
   }
 
   Ok({
@@ -2404,7 +2476,8 @@ pub async fn CatalogAgent::restore_backup(
 ///|
 /// Internal durable background worker draining `pending_pub_hydrations` and
 /// `pending_country_rebuilds` in bounded batches after a large backup restore.
-/// Guarded by `require_internal_caller` and generation fencing (`hydration_generation`).
+/// Guarded by `require_internal_caller`, generation fencing (`hydration_generation`),
+/// and bounded exponential backoff on zero-progress batches.
 pub async fn CatalogAgent::hydrate_backup_batch(
   self : Self,
   expected_generation : Int,
@@ -2431,10 +2504,17 @@ pub async fn CatalogAgent::hydrate_backup_batch(
       if expected_generation != self.hydration_generation {
         return Ok(())
       }
-      let _ = self.hydrate_single_pub(id, actor)
-      did_work = true
+      if self.hydrate_single_pub(id, actor) is Ok(_) {
+        did_work = true
+      } else if self.pending_pub_hydrations.contains(id) {
+        // Rotate failed ID to the back so permanently failing pubs cannot saturate the queue head.
+        self.pending_pub_hydrations.remove(id)
+        self.pending_pub_hydrations[id] = true
+      }
     }
-  } else if !self.pending_country_rebuilds.is_empty() {
+  }
+  // Always drain countries too so a single stuck pub cannot starve hierarchy rebuilds.
+  if !self.pending_country_rebuilds.is_empty() {
     let batch : Array[(String, String)] = []
     for ck, cn in self.pending_country_rebuilds {
       batch.push((ck, cn))
@@ -2447,8 +2527,9 @@ pub async fn CatalogAgent::hydrate_backup_batch(
         return Ok(())
       }
       let (ck, cn) = pair
-      let _ = self.rebuild_single_country_hierarchy(ck, cn)
-      did_work = true
+      if self.rebuild_single_country_hierarchy(ck, cn) is Ok(_) {
+        did_work = true
+      }
     }
   }
   if expected_generation != self.hydration_generation {
@@ -2456,15 +2537,39 @@ pub async fn CatalogAgent::hydrate_backup_batch(
   }
   if !self.pending_pub_hydrations.is_empty() ||
     !self.pending_country_rebuilds.is_empty() {
-    let delay = if did_work { 1L } else { 5L }
-    CatalogAgentClient::scoped(client => {
-      let now = @systemClock.now()
-      client.schedule_hydrate_backup_batch(
-        @systemClock.Instant::{ seconds: now.seconds + delay, nanoseconds: 0 },
-        expected_generation,
-        actor,
-      )
-    })
+    if did_work {
+      self.hydration_fail_streak = 0
+    } else {
+      self.hydration_fail_streak += 1
+    }
+    // Cap consecutive zero-progress batches at 6 to prevent unbounded retry storms;
+    // remaining pubs still hydrate on-demand via `ensure_pub_hydrated`.
+    if self.hydration_fail_streak <= 6 {
+      let delay : Int64 = if did_work {
+        1L
+      } else {
+        let mut backoff = 5L
+        let mut step = 1
+        while step < self.hydration_fail_streak {
+          backoff = backoff * 2L
+          step += 1
+        }
+        backoff
+      }
+      try {
+        CatalogAgentClient::scoped(client => {
+          let now = @systemClock.now()
+          client.schedule_hydrate_backup_batch(
+            @systemClock.Instant::{ seconds: now.seconds + delay, nanoseconds: 0 },
+            expected_generation,
+            actor,
+          )
+        })
+      } catch {
+        err if @asyncCore.is_being_cancelled() => raise err
+        _ => ()
+      }
+    }
   }
   Ok(())
 }

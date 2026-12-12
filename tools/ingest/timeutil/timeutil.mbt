@@ -10,20 +10,14 @@ pub fn utc_date_from_unix_ms(ms : Int64) -> String {
 }
 
 ///|
-fn parse_moment(s : StringView) -> @moondate.Moment? {
-  try Some(@moondate.parse(s)) catch {
-    _ => try Some(@moondate.of_isoformat(s)) catch { _ => None }
-  }
-}
-
-///|
 /// Parse a strict ISO-8601 / RFC 3339 timestamp (`YYYY-MM-DDTHH:MM:SS[.fff](Z|+HH:MM|+HHMM|+HH)`)
 /// or an Untappd UTC timestamp (`YYYY-MM-DD HH:MM:SS`) into UTC Unix seconds.
-/// Rejects malformed delimiters, out-of-range dates/times, and trailing garbage.
+/// Rejects malformed delimiters, Temporal bracket annotations, out-of-range dates/times,
+/// and trailing garbage.
 pub fn parse_timestamp_utc(raw : StringView) -> Int64? {
   let s = raw.trim()
-  guard s.length() >= 19 else { return None }
-  match parse_moment(s) {
+  guard s.length() >= 19 && !s.contains("[") else { return None }
+  match (try Some(@moondate.parse(s)) catch { _ => None }) {
     Some(Zoned(_) as z) => z.epoch()
     Some(Plain(date~, time~)) =>
       @moondate.Moment::combine(date, time, zone=Utc).epoch()

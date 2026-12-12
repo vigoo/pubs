@@ -968,6 +968,95 @@ pub fn decode_backup_json(raw : String) -> Result[BackupSnapshot, RepoError] {
       ),
     )
   }
+  if snap.next_manual_seq < 1 || snap.next_manual_seq > 1_000_000_000 {
+    return Err(
+      Validation(
+        "Backup next_manual_seq must be between 1 and 1000000000.",
+      ),
+    )
+  }
+  if snap.places.length() > 10_000 {
+    return Err(
+      Validation("Backup contains \{snap.places.length()} places (max 10000)."),
+    )
+  }
+  if snap.tombstones.length() > 10_000 {
+    return Err(
+      Validation(
+        "Backup contains \{snap.tombstones.length()} tombstones (max 10000).",
+      ),
+    )
+  }
+  if snap.deleted_places.length() > 10_000 {
+    return Err(
+      Validation(
+        "Backup contains \{snap.deleted_places.length()} deleted_places (max 10000).",
+      ),
+    )
+  }
+  for p in snap.places {
+    if p.status is Other(bad) {
+      return Err(
+        Validation("Place '\{p.id}' has unknown status '\{bad}'."),
+      )
+    }
+    if p.category is Other(bad) && bad != "other" {
+      return Err(
+        Validation("Place '\{p.id}' has unknown category '\{bad}'."),
+      )
+    }
+    for src in p.sources {
+      if src is Other(bad) {
+        return Err(
+          Validation("Place '\{p.id}' has unknown source '\{bad}'."),
+        )
+      }
+    }
+    for m in p.exposure_mentions {
+      if m.category is Other(bad) && bad != "other" {
+        return Err(
+          Validation(
+            "Place '\{p.id}' exposure mention has unknown category '\{bad}'.",
+          ),
+        )
+      }
+    }
+  }
+  for t in snap.tombstones {
+    if t.previous_status is Other(bad) {
+      return Err(
+        Validation("Tombstone '\{t.pub_id}' has unknown previous_status '\{bad}'."),
+      )
+    }
+  }
+  for dp in snap.deleted_places {
+    if dp.status is Other(bad) {
+      return Err(
+        Validation("Deleted place '\{dp.id}' has unknown status '\{bad}'."),
+      )
+    }
+    if dp.category is Other(bad) && bad != "other" {
+      return Err(
+        Validation("Deleted place '\{dp.id}' has unknown category '\{bad}'."),
+      )
+    }
+    for src in dp.sources {
+      if src is Other(bad) {
+        return Err(
+          Validation("Deleted place '\{dp.id}' has unknown source '\{bad}'."),
+        )
+      }
+    }
+    for m in dp.exposure_mentions {
+      if m.category is Other(bad) && bad != "other" {
+        return Err(
+          Validation(
+            "Deleted place '\{dp.id}' exposure mention has unknown category '\{bad}'.",
+          ),
+        )
+      }
+    }
+  }
   Ok(snap)
 }
 

@@ -49,6 +49,7 @@ test "slug_key normalizes ASCII, folds Latin diacritics, and differentiates non-
   assert_eq(@core.slug_key("Straße"), "strasse")
   assert_eq(@core.slug_key("Brașov"), "brasov")
   assert_eq(@core.slug_key("Constanța"), "constanta")
+  assert_eq(@core.slug_key("Paralŀel"), "parallel")
   // Non-Latin scripts produce non-empty distinct hashes
   let tokyo = @core.slug_key("東京")
   let osaka = @core.slug_key("大阪")

@@ -259,6 +259,7 @@ pub fn BackupFilePayload::new(
 pub(all) struct BackupModalState {
   exporting : Bool
   last_export_summary : String?
+  file_read_seq : Int32
   file_payload : BackupFilePayload?
   restore_mode : @domain.RestoreMode
   replace_confirmed : Bool
@@ -272,6 +273,7 @@ pub fn BackupModalState::initial() -> BackupModalState {
   {
     exporting: false,
     last_export_summary: None,
+    file_read_seq: 0,
     file_payload: None,
     restore_mode: Merge,
     replace_confirmed: false,
@@ -342,7 +344,7 @@ pub(all) enum Effect {
   NavigateSameOrigin(String)
   SetLocalTestAuth(Bool)
   ReadCsvFile(Int32, String)
-  ReadBackupJsonFile(Int32, String)
+  ReadBackupJsonFile(Int32, Int32, String)
   DownloadJsonFile(String, String)
   ClearFileInput(String)
   // Backend editor mutations (tagged with monotonic request/modal sequence IDs)
@@ -470,8 +472,8 @@ pub(all) enum Msg {
   BackupExported(Int32, @domain.BackupSnapshot, String)
   BackupExportFailed(Int32, @domain.RepoError)
   BackupFileSelected
-  BackupFileRead(Int32, String, String)
-  BackupFileError(Int32, String)
+  BackupFileRead(Int32, Int32, String, String)
+  BackupFileError(Int32, Int32, String)
   SetRestoreMode(@domain.RestoreMode)
   SetReplaceConfirmed(Bool)
   SubmitRestoreBackup

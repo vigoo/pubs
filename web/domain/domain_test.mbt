@@ -340,6 +340,8 @@ test "decode_backup_json validates format, schema_version, and explicit nulls" {
     new="\"schema_version\":99",
   )
   assert_true(@domain.decode_backup_json(wrong_ver) is Err(Validation(_)))
+  let bad_cat = valid_json.replace(old="\"CraftBeer\"", new="\"CraftBeeer\"")
+  assert_true(@domain.decode_backup_json(bad_cat) is Err(Validation(_)))
 }
 
 ///|

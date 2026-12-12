@@ -136,6 +136,9 @@ pub fn sanitize_place(raw : Place) -> Result[Place, ApiError] {
       None => None
     }
   }
+  if name.length() > 300 {
+    return Err(Validation("Venue name exceeds 300 characters"))
+  }
   let clean_location = match raw.location {
     Some(loc) =>
       if is_valid_coords(loc.lat, loc.lng) {
@@ -145,44 +148,101 @@ pub fn sanitize_place(raw : Place) -> Result[Place, ApiError] {
       }
     None => None
   }
+  let truncate_str = fn(s : String, max_len : Int) -> String {
+    if s.length() <= max_len {
+      s
+    } else {
+      let sb = StringBuilder()
+      let mut n = 0
+      for ch in s {
+        if n >= max_len {
+          break
+        }
+        sb.write_char(ch)
+        n += 1
+      }
+      sb.to_string()
+    }
+  }
+  let clean_opt_bounded = fn(s : String?, max_len : Int) -> String? {
+    match clean_opt_str(s) {
+      Some(v) => Some(truncate_str(v, max_len))
+      None => None
+    }
+  }
+  let clean_rating = fn(v : Double?) -> Double? {
+    match @core.finite_double_opt(v) {
+      Some(r) if r > 0.0 && r <= 5.0 => Some(r)
+      _ => None
+    }
+  }
+  let clean_abv = fn(v : Double?) -> Double? {
+    match @core.finite_double_opt(v) {
+      Some(a) if a >= 0.0 && a <= 100.0 => Some(a)
+      _ => None
+    }
+  }
+  let clean_sources : Array[PlaceSource] = []
+  let seen_sources : Map[String, Bool] = Map([])
+  for src in raw.sources {
+    if clean_sources.length() >= 8 {
+      break
+    }
+    let key = repr(src)
+    if !seen_sources.contains(key) {
+      seen_sources[key] = true
+      clean_sources.push(src)
+    }
+  }
   let clean_photos : Array[String] = []
+  let seen_photos : Map[String, Bool] = Map([])
   for ph in raw.photos {
-    if safe_http_url(ph) is Some(u) && !clean_photos.contains(u) {
+    if clean_photos.length() >= 32 {
+      break
+    }
+    if safe_http_url(ph) is Some(u) && !seen_photos.contains(u) {
+      seen_photos[u] = true
       clean_photos.push(u)
     }
   }
   let clean_beers : Array[BeerCheckin] = []
   for b in raw.untappd_beers {
+    if clean_beers.length() >= 2000 {
+      break
+    }
     clean_beers.push({
-      ..b,
-      checkin_id: b.checkin_id.trim().to_owned(),
-      beer_name: b.beer_name.trim().to_owned(),
-      brewery_name: b.brewery_name.trim().to_owned(),
-      beer_type: b.beer_type.trim().to_owned(),
-      abv: @core.finite_double_opt(b.abv),
-      rating: @core.finite_double_opt(b.rating),
-      created_at: b.created_at.trim().to_owned(),
+      checkin_id: truncate_str(b.checkin_id.trim().to_owned(), 128),
+      beer_name: truncate_str(b.beer_name.trim().to_owned(), 256),
+      brewery_name: truncate_str(b.brewery_name.trim().to_owned(), 256),
+      beer_type: truncate_str(b.beer_type.trim().to_owned(), 160),
+      abv: clean_abv(b.abv),
+      rating: clean_rating(b.rating),
+      serving_type: clean_opt_bounded(b.serving_type, 80),
+      created_at: truncate_str(b.created_at.trim().to_owned(), 64),
       photo_url: clean_opt_url(b.photo_url),
       checkin_url: clean_opt_url(b.checkin_url),
     })
   }
   let clean_mentions : Array[ExposureMention] = []
   for m in raw.exposure_mentions {
+    if clean_mentions.length() >= 100 {
+      break
+    }
     clean_mentions.push({
       ..m,
-      id: m.id.trim().to_owned(),
-      name: m.name.trim().to_owned(),
-      city: m.city.trim().to_owned(),
-      country: m.country.trim().to_owned(),
-      story_slug: m.story_slug.trim().to_owned(),
-      story_title: m.story_title.trim().to_owned(),
+      id: truncate_str(m.id.trim().to_owned(), 128),
+      name: truncate_str(m.name.trim().to_owned(), 256),
+      city: truncate_str(m.city.trim().to_owned(), 150),
+      country: truncate_str(m.country.trim().to_owned(), 150),
+      story_slug: truncate_str(m.story_slug.trim().to_owned(), 200),
+      story_title: truncate_str(m.story_title.trim().to_owned(), 300),
       story_url: safe_http_url(m.story_url).unwrap_or(""),
-      published: m.published.trim().to_owned(),
+      published: truncate_str(m.published.trim().to_owned(), 64),
       website: clean_opt_url(m.website),
-      excerpt: m.excerpt.trim().to_owned(),
+      excerpt: truncate_str(m.excerpt.trim().to_owned(), 4000),
     })
   }
-  let clean_bs = match clean_opt_str(raw.business_status) {
+  let clean_bs = match clean_opt_bounded(raw.business_status, 64) {
     Some(bs) => Some(bs.to_upper())
     None => None
   }
@@ -194,17 +254,20 @@ pub fn sanitize_place(raw : Place) -> Result[Place, ApiError] {
     ..raw,
     id,
     name,
-    city: clean_opt_str(raw.city),
-    country: clean_opt_str(raw.country),
-    address: clean_opt_str(raw.address),
+    sources: clean_sources,
+    city: clean_opt_bounded(raw.city, 150),
+    country: clean_opt_bounded(raw.country, 150),
+    address: clean_opt_bounded(raw.address, 500),
     location: clean_location,
     google_place_id: clean_gp_id,
-    google_primary_type: clean_opt_str(raw.google_primary_type),
+    google_primary_type: clean_opt_bounded(raw.google_primary_type, 100),
     google_types: @core.normalize_google_types(raw.google_types),
     website: clean_opt_url(raw.website),
     google_maps_uri: clean_opt_url(raw.google_maps_uri),
     business_status: clean_bs,
     visit_count: if raw.visit_count < 0 { 0 } else { raw.visit_count },
+    first_seen: clean_opt_bounded(raw.first_seen, 64),
+    last_seen: clean_opt_bounded(raw.last_seen, 64),
     total_duration_minutes: @core.nonneg_finite_double(
       raw.total_duration_minutes,
     ),
@@ -218,12 +281,12 @@ pub fn sanitize_place(raw : Place) -> Result[Place, ApiError] {
     } else {
       raw.untappd_unique_beers
     },
-    untappd_avg_rating: @core.finite_double_opt(raw.untappd_avg_rating),
+    untappd_avg_rating: clean_rating(raw.untappd_avg_rating),
     photos: clean_photos,
     untappd_beers: clean_beers,
     exposure_mentions: clean_mentions,
     flags: @core.normalize_flags(raw.flags),
-    notes: clean_opt_str(raw.notes),
+    notes: clean_opt_bounded(raw.notes, 10000),
   })
 }
 

@@ -74,15 +74,16 @@ pub fn safe_http_url(raw : String) -> String? {
 
 ///|
 /// Fold non-decomposing lowercase Latin letters that Unicode NFKD does not break down
-/// into base ASCII + combining marks.
+/// into base ASCII + combining marks, plus Catalan `ŀ` (replaced pre-NFKD).
 fn fold_non_decomposing_latin(ch : Char) -> String? {
   match ch {
     'æ' => Some("ae")
     'œ' => Some("oe")
     'ø' => Some("o")
-    'ł' => Some("l")
+    'ł' | 'ŀ' => Some("l")
     'đ' | 'ð' => Some("d")
-    'þ' | 'ŧ' => Some("t")
+    'þ' => Some("th")
+    'ŧ' => Some("t")
     'ħ' => Some("h")
     'ı' => Some("i")
     _ => None
@@ -125,7 +126,8 @@ pub fn slug_key(raw : String) -> String {
   if trimmed.is_empty() {
     return ""
   }
-  let folded = @moonucd.fold(trimmed)
+  // Pre-fold Catalan `Ŀ`/`ŀ` -> `l` before NFKD so it doesn't decompose into `l` + middle dot `·`.
+  let folded = @moonucd.fold(trimmed).replace_all(old="ŀ", new="l")
   let decomposed = @ucd_norm.normalize(NFKD, folded)
   let sb = StringBuilder()
   let mut last_dash = true
@@ -282,12 +284,18 @@ pub fn nonneg_finite_double(v : Double) -> Double {
 }
 
 ///|
-/// Normalize a list of flag strings (trim, drop empties, deduplicate preserving order).
+/// Normalize a list of flag strings in O(N) time (trim, drop empties/oversized,
+/// deduplicate preserving order, and cap to 64 flags).
 pub fn normalize_flags(flags : Array[String]) -> Array[String] {
   let out : Array[String] = []
+  let seen : Map[String, Bool] = Map([])
   for f in flags {
+    if out.length() >= 64 {
+      break
+    }
     let t = f.trim().to_owned()
-    if !t.is_empty() && !out.contains(t) {
+    if !t.is_empty() && t.length() <= 128 && !seen.contains(t) {
+      seen[t] = true
       out.push(t)
     }
   }
@@ -304,7 +312,7 @@ pub fn normalize_country(raw : String) -> String {
   if trimmed.is_empty() {
     return ""
   }
-  match @moonucd.lower(trimmed) {
+  match @ucd_norm.normalize(NFC, @moonucd.lower(trimmed)) {
     "ελλάδα" | "ελλαδα" => return "Greece"
     "日本" => return "Japan"
     _ => ()

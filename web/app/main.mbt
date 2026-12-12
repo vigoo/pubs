@@ -233,15 +233,15 @@ fn run_effects(
             kind=@cmd.after_render,
           ),
         )
-      ReadBackupJsonFile(seq, el_id) =>
+      ReadBackupJsonFile(seq, read_seq, el_id) =>
         cmds.push(
           @cmd.custom_cmd(
             sched => {
               @dom_port.read_json_file_input(
                 el_id,
                 (name, text) =>
-                  sched.add(emit(BackupFileRead(seq, name, text))),
-                err => sched.add(emit(BackupFileError(seq, err))),
+                  sched.add(emit(BackupFileRead(seq, read_seq, name, text))),
+                err => sched.add(emit(BackupFileError(seq, read_seq, err))),
               )
             },
             kind=@cmd.after_render,

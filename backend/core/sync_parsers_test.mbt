@@ -22,6 +22,7 @@ test "normalize_country folds Title-Case and uppercase non-ASCII country names" 
   assert_eq(@core.normalize_country("Česká republika"), "Czechia")
   assert_eq(@core.normalize_country("MAGYARORSZÁG"), "Hungary")
   assert_eq(@core.normalize_country("Ελλάδα"), "Greece")
+  assert_eq(@core.normalize_country("Ελλα\u{0301}δα"), "Greece")
   assert_eq(@core.normalize_country("日本"), "Japan")
 }
 
@@ -40,6 +41,28 @@ test "parse_rfc2822_to_utc_iso and normalize_csv_timestamp_to_iso validate dates
   assert_eq(@core.parse_rfc2822_to_utc_iso("29 Feb 2024 12:00:00 GMT"), Some("2024-02-29T12:00:00Z"))
   assert_eq(@core.parse_rfc2822_to_utc_iso("10 Dec 2026 20:00:00 BOGUS"), None)
   assert_eq(@core.parse_rfc2822_to_utc_iso("10 Dec 2026 20:00:00 +9999"), None)
+  // H3 regressions: 2-digit year, tab whitespace, uppercase month, and trailing garbage rejection
+  assert_eq(
+    @core.parse_rfc2822_to_utc_iso("10 Dec 26 20:00:00 +0000"),
+    Some("2026-12-10T20:00:00Z"),
+  )
+  assert_eq(
+    @core.parse_rfc2822_to_utc_iso("Fri,\t10\tDEC\t2026\t20:00:00\t+0000"),
+    Some("2026-12-10T20:00:00Z"),
+  )
+  assert_eq(
+    @core.parse_rfc2822_to_utc_iso("10 Dec 2026 20:00:00 +0000 JUNK +0000"),
+    None,
+  )
+  // Round 2 M1: reject smuggled TZ offset inside time token & non-2-digit time components
+  assert_eq(
+    @core.parse_rfc2822_to_utc_iso("10 Dec 2026 20:00:00+9999 +0000"),
+    None,
+  )
+  assert_eq(
+    @core.parse_rfc2822_to_utc_iso("10 Dec 2026 2:3:4 +0000"),
+    None,
+  )
   assert_eq(
     @core.normalize_csv_timestamp_to_iso("2026-05-01 20:00:00"),
     "2026-05-01T20:00:00Z",

@@ -8,7 +8,14 @@ pub fn safe_http_url(raw : String) -> String? {
     return None
   }
   for ch in trimmed {
-    if ch.is_control() || ch.is_whitespace() {
+    if ch.is_control() ||
+      ch.is_whitespace() ||
+      ch == '\\' ||
+      ch == '<' ||
+      ch == '>' ||
+      ch == '"' ||
+      ch == '\'' ||
+      ch == '`' {
       return None
     }
   }
@@ -20,8 +27,29 @@ pub fn safe_http_url(raw : String) -> String? {
   } else {
     return None
   }
-  // Require a non-empty authority/host (reject "https://", "https:///path")
-  if rest.is_empty() || rest[0] == '/' || rest[0] == '?' || rest[0] == '#' {
+  if rest.is_empty() {
+    return None
+  }
+  let auth_sb = StringBuilder()
+  for ch in rest {
+    if ch == '/' || ch == '?' || ch == '#' {
+      break
+    }
+    auth_sb.write_char(ch)
+  }
+  let authority = auth_sb.to_string()
+  if authority.is_empty() || authority.contains("@") {
+    return None
+  }
+  let host_sb = StringBuilder()
+  for ch in authority {
+    if ch == ':' {
+      break
+    }
+    host_sb.write_char(ch)
+  }
+  let host = host_sb.to_string()
+  if host.is_empty() || host == "." || host == ".." {
     return None
   }
   Some(trimmed)
@@ -105,9 +133,11 @@ fn fold_non_decomposing_latin(ch : Char) -> String? {
     'æ' => Some("ae")
     'œ' => Some("oe")
     'ø' => Some("o")
-    'ł' => Some("l")
+    'ł' | 'ŀ' => Some("l")
     'đ' | 'ð' => Some("d")
     'þ' => Some("th")
+    'ŧ' => Some("t")
+    'ħ' => Some("h")
     'ı' => Some("i")
     _ => None
   }
@@ -117,11 +147,12 @@ fn fold_non_decomposing_latin(ch : Char) -> String? {
 /// Fold Unicode text into a canonical lowercase, diacritic-stripped search key using
 /// `moonbitstack/moonucd` (full Unicode 17 case folding + NFKD decomposition +
 /// general-category combining-mark stripping + `Alphabetic`/numeric check), plus a small
-/// supplementary map for non-decomposing Latin letters (`æ`, `œ`, `ø`, `ł`, `đ`, `ð`, `þ`, `ı`).
+/// supplementary map for non-decomposing Latin letters (`æ`, `œ`, `ø`, `ł`, `đ`, `ð`, `þ`, `ŧ`, `ħ`, `ı`).
 pub fn normalize_text(raw : String) -> String {
   let sb = StringBuilder()
   let mut last_space = true
-  let decomposed = @ucd_norm.normalize(NFKD, @moonucd.fold(raw))
+  let folded = @moonucd.fold(raw).replace_all(old="ŀ", new="l")
+  let decomposed = @ucd_norm.normalize(NFKD, folded)
   for c in decomposed {
     match @moonucd.category(c) {
       Mn | Mc | Me => continue

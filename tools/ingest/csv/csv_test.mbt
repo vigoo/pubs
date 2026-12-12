@@ -30,3 +30,14 @@ test "parse_records maps headers to fields and fills missing short rows" {
   assert_eq(recs[0]["venue"], "The \"Black\" Sheep")
   assert_eq(recs[0]["city"], "")
 }
+
+///|
+test "parse_rows raises CsvError on bare or unterminated quotes instead of returning empty" {
+  let raised = try {
+    let _ = @csv.parse_rows("a,b\n1,7\" Single IPA\n")
+    false
+  } catch {
+    @csv.CsvError::ParseError(_) => true
+  }
+  assert_true(raised)
+}

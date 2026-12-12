@@ -191,7 +191,7 @@ extern "js" fn ffi_read_json_file_input(
   #|(elementId, onRead, onError) => {
   #|  const el = document.getElementById(elementId);
   #|  if (!el || !el.files || el.files.length === 0) {
-  #|    onError("No backup file selected.");
+  #|    // User cleared or cancelled file selection; state was already cleared on change.
   #|    return;
   #|  }
   #|  const file = el.files[0];
@@ -233,7 +233,7 @@ extern "js" fn ffi_download_json_file(
   #|    document.body.removeChild(a);
   #|    setTimeout(() => {
   #|      try { URL.revokeObjectURL(url); } catch (_) {}
-  #|    }, 1000);
+  #|    }, 30000);
   #|  } catch (_) {}
   #|}
 

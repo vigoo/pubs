@@ -44,43 +44,45 @@ fn reconcile_auth_error_with_effects(
   s : AppState,
   err : @domain.RepoError,
 ) -> (AppState, Array[Effect]) {
+  let close_editor_ui = fn(
+    next_session : @domain.SessionInfo,
+  ) -> (AppState, Array[Effect]) {
+    let was_triage = s.mode != Browse
+    let had_modal = s.modal != NoModal
+    let next_detail : DetailMode = match s.detail {
+      Editing(id, _, _) => Viewing(id)
+      other => other
+    }
+    let was_editing = s.detail is Editing(_, _, _)
+    let base : AppState = {
+      ..s,
+      session: next_session,
+      session_request_id: s.session_request_id + 1,
+      enrichment_req_id: s.enrichment_req_id + 1,
+      modal_seq: if had_modal { s.modal_seq + 1 } else { s.modal_seq },
+      modal: NoModal,
+      detail: next_detail,
+      confirm_delete_id: None,
+      map_mode: Browse,
+      capabilities: @domain.RepoCapabilities::read_only(),
+      enrichment: NoEnrichment,
+      mode: Browse,
+      toast: Some({ kind: Error, message: err.message() }),
+    }
+    let (final_st, effs) = if was_triage {
+      apply_filters(base, base.filters, relax_empty=true, fit_on_change=false)
+    } else {
+      (base, [])
+    }
+    if had_modal || was_editing || s.map_mode != Browse {
+      effs.push(SetMapMode(Browse))
+      effs.push(ClearPickedCoord)
+    }
+    (final_st, effs)
+  }
   match err {
-    Unauthorized => {
-      let was_triage = s.mode != Browse
-      let base : AppState = {
-        ..s,
-        session: @domain.SessionInfo::anonymous(),
-        session_request_id: s.session_request_id + 1,
-        enrichment_req_id: s.enrichment_req_id + 1,
-        capabilities: @domain.RepoCapabilities::read_only(),
-        enrichment: NoEnrichment,
-        mode: Browse,
-        toast: Some({ kind: Error, message: err.message() }),
-      }
-      if was_triage {
-        apply_filters(base, base.filters, relax_empty=true, fit_on_change=false)
-      } else {
-        (base, [])
-      }
-    }
-    Forbidden(_) => {
-      let was_triage = s.mode != Browse
-      let base : AppState = {
-        ..s,
-        session: { ..s.session, can_edit: false },
-        session_request_id: s.session_request_id + 1,
-        enrichment_req_id: s.enrichment_req_id + 1,
-        capabilities: @domain.RepoCapabilities::read_only(),
-        enrichment: NoEnrichment,
-        mode: Browse,
-        toast: Some({ kind: Error, message: err.message() }),
-      }
-      if was_triage {
-        apply_filters(base, base.filters, relax_empty=true, fit_on_change=false)
-      } else {
-        (base, [])
-      }
-    }
+    Unauthorized => close_editor_ui(@domain.SessionInfo::anonymous())
+    Forbidden(_) => close_editor_ui({ ..s.session, can_edit: false })
     _ => (s, [])
   }
 }
@@ -2426,33 +2428,31 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
           _ => (s, [])
         }
       }
-    BackupExported(seq, snap, raw_json) => {
-      let summary = "Exported \{snap.places.length()} places and \{snap.tombstones.length()} deleted tombstones."
-      let filename = @domain.backup_download_filename(snap.exported_at)
-      let next_modal : ActiveModal = match s.modal {
-        BackupModal(bm) if seq == s.modal_seq =>
-          BackupModal({
-            ..bm,
-            exporting: false,
-            last_export_summary: Some(summary),
-            error: None,
-          })
-        other => other
-      }
-      let effs : Array[Effect] = if seq == s.modal_seq {
-        [DownloadJsonFile(filename, raw_json)]
+    BackupExported(seq, snap, raw_json) =>
+      if seq != s.modal_seq {
+        (s, [])
       } else {
-        []
+        let summary = "Exported \{snap.places.length()} places and \{snap.tombstones.length()} deleted tombstones."
+        let filename = @domain.backup_download_filename(snap.exported_at)
+        let next_modal : ActiveModal = match s.modal {
+          BackupModal(bm) =>
+            BackupModal({
+              ..bm,
+              exporting: false,
+              last_export_summary: Some(summary),
+              error: None,
+            })
+          other => other
+        }
+        (
+          {
+            ..s,
+            modal: next_modal,
+            toast: Some({ kind: Success, message: summary }),
+          },
+          [DownloadJsonFile(filename, raw_json)],
+        )
       }
-      (
-        {
-          ..s,
-          modal: next_modal,
-          toast: Some({ kind: Success, message: summary }),
-        },
-        effs,
-      )
-    }
     BackupExportFailed(seq, err) => {
       let (base, auth_effs) = reconcile_auth_error_with_effects(s, err)
       match base.modal {
@@ -2477,28 +2477,31 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
     }
     BackupFileSelected =>
       match s.modal {
-        BackupModal(bm) if !bm.restoring && !bm.exporting =>
+        BackupModal(bm) if !bm.restoring && !bm.exporting => {
+          let next_read_seq = bm.file_read_seq + 1
           (
             {
               ..s,
               modal: BackupModal({
                 ..bm,
+                file_read_seq: next_read_seq,
                 file_payload: None,
                 replace_confirmed: false,
                 last_report: None,
                 error: None,
               }),
             },
-            [ReadBackupJsonFile(s.modal_seq, "backup-json-input")],
+            [ReadBackupJsonFile(s.modal_seq, next_read_seq, "backup-json-input")],
           )
+        }
         _ => (s, [])
       }
-    BackupFileRead(seq, filename, raw_text) =>
+    BackupFileRead(seq, read_seq, filename, raw_text) =>
       if seq != s.modal_seq {
         (s, [])
       } else {
         match s.modal {
-          BackupModal(bm) if !bm.restoring =>
+          BackupModal(bm) if !bm.restoring && read_seq == bm.file_read_seq =>
             match @domain.decode_backup_json(raw_text) {
               Ok(snap) => {
                 let payload = BackupFilePayload::new(
@@ -2531,18 +2534,18 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
                       error: Some(err.message()),
                     }),
                   },
-                  [],
+                  [ClearFileInput("backup-json-input")],
                 )
             }
           _ => (s, [])
         }
       }
-    BackupFileError(seq, msg) =>
+    BackupFileError(seq, read_seq, msg) =>
       if seq != s.modal_seq {
         (s, [])
       } else {
         match s.modal {
-          BackupModal(bm) =>
+          BackupModal(bm) if read_seq == bm.file_read_seq =>
             (
               {
                 ..s,
@@ -2553,14 +2556,14 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
                   error: Some(msg),
                 }),
               },
-              [],
+              [ClearFileInput("backup-json-input")],
             )
           _ => (s, [])
         }
       }
     SetRestoreMode(mode) =>
       match s.modal {
-        BackupModal(bm) if !bm.restoring =>
+        BackupModal(bm) if !bm.restoring && !bm.exporting =>
           (
             {
               ..s,
@@ -2577,7 +2580,7 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
       }
     SetReplaceConfirmed(confirmed) =>
       match s.modal {
-        BackupModal(bm) if !bm.restoring =>
+        BackupModal(bm) if !bm.restoring && !bm.exporting =>
           (
             {
               ..s,
@@ -2658,11 +2661,15 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
           })
         other => other
       }
+      let was_editing = s.detail is Editing(_, _, _)
       let next_detail : DetailMode = match s.detail {
         Editing(id, _, _) => Viewing(id)
         other => other
       }
       let effs : Array[Effect] = [LoadCatalog(next_req)]
+      if was_editing {
+        effs.push(ClearPickedCoord)
+      }
       if seq == s.modal_seq {
         effs.push(ClearFileInput("backup-json-input"))
       }
@@ -2670,6 +2677,8 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
         {
           ..s,
           load_request_id: next_req,
+          enrichment_req_id: s.enrichment_req_id + 1,
+          enrichment: NoEnrichment,
           detail: next_detail,
           confirm_delete_id: None,
           modal: next_modal,

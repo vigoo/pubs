@@ -83,7 +83,7 @@ pub fn normalize_country(raw : String) -> String {
   if trimmed.is_empty() {
     return ""
   }
-  let lower = @moonucd.lower(trimmed)
+  let lower = @ucd_norm.normalize(NFC, @moonucd.lower(trimmed))
   match lower {
     "magyarország" | "hungary" => "Hungary"
     "españa" | "espanya" | "spain" => "Spain"
@@ -102,7 +102,7 @@ pub fn normalize_country(raw : String) -> String {
     "italia" | "italy" => "Italy"
     "slovensko" | "slovakia" => "Slovakia"
     "românia" | "romania" => "Romania"
-    "ελλάδα" | "greece" => "Greece"
+    "ελλάδα" | "ελλαδα" | "greece" => "Greece"
     "belgië" | "belgique" | "belgium" => "Belgium"
     "nederland" | "netherlands" => "Netherlands"
     "schweiz" | "suisse" | "svizzera" | "switzerland" => "Switzerland"
@@ -136,7 +136,7 @@ pub fn normalize_country(raw : String) -> String {
     "한국" | "대한민국" | "south korea" => "South Korea"
     "臺灣" | "台灣" | "taiwan" => "Taiwan"
     "中国" | "china" => "China"
-    "türkiye" | "turkey" => "Turkey"
+    "türkiye" | "türki\u{0307}ye" | "turkey" => "Turkey"
     "україна" | "ukraine" => "Ukraine"
     "россия" | "russia" => "Russia"
     "македонија" | "north macedonia" => "North Macedonia"
@@ -151,9 +151,11 @@ fn fold_non_decomposing_latin(ch : Char) -> String? {
     'æ' => Some("ae")
     'œ' => Some("oe")
     'ø' => Some("o")
-    'ł' => Some("l")
+    'ł' | 'ŀ' => Some("l")
     'đ' | 'ð' => Some("d")
     'þ' => Some("th")
+    'ŧ' => Some("t")
+    'ħ' => Some("h")
     'ı' => Some("i")
     _ => None
   }
@@ -163,13 +165,14 @@ fn fold_non_decomposing_latin(ch : Char) -> String? {
 /// Fold Unicode text into a canonical lowercase, diacritic-stripped search/matching key
 /// using `moonbitstack/moonucd` (full Unicode 17 case folding + NFKD compatibility
 /// decomposition + general-category combining-mark stripping + `Alphabetic`/numeric check),
-/// plus a small table for non-decomposing Latin letters (`æ`, `œ`, `ø`, `ł`, `đ`, `ð`, `þ`, `ı`).
+/// plus a small table for non-decomposing Latin letters (`æ`, `œ`, `ø`, `ł`, `đ`, `ð`, `þ`, `ŧ`, `ħ`, `ı`).
 pub fn normalize_name(raw : String) -> String {
   let sb = StringBuilder()
   let mut last_space = true
   // Full Unicode case-folding (handles ß -> ss, Cyrillic, Greek, Turkish, final sigma ς -> σ)
-  // followed by NFKD decomposition (handles accents, fullwidth ASCII, compatibility forms).
-  let decomposed = @ucd_norm.normalize(NFKD, @moonucd.fold(raw))
+  // + pre-folding Catalan `ŀ` -> `l` before NFKD so it doesn't decompose into `l` + middle dot.
+  let folded = @moonucd.fold(raw).replace_all(old="ŀ", new="l")
+  let decomposed = @ucd_norm.normalize(NFKD, folded)
   for c in decomposed {
     match @moonucd.category(c) {
       Mn | Mc | Me => continue

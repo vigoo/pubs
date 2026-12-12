@@ -87,16 +87,19 @@ fn looks_like_generic_town(name : String, city : String) -> Bool {
 #derive(Debug, Eq)
 pub(all) suberror UntappdError {
   MissingRequiredHeaders(String)
+  MalformedCsv(String)
 }
 
 ///|
 /// Parse an Untappd GDPR / Insider CSV export and group check-ins by venue.
-/// Raises `UntappdError::MissingRequiredHeaders` if a non-empty CSV lacks the
-/// required Untappd columns (`venue_name`, `beer_name`, `created_at`).
+/// Raises `UntappdError::MalformedCsv` on invalid CSV syntax or
+/// `UntappdError::MissingRequiredHeaders` if required Untappd columns are absent.
 pub fn parse_untappd(
   csv_text : String,
 ) -> @model.UntappdDataset raise UntappdError {
-  let rows = @csv.parse_rows(csv_text)
+  let rows = @csv.parse_rows(csv_text) catch {
+    @csv.CsvError::ParseError(msg) => raise UntappdError::MalformedCsv(msg)
+  }
   if rows.is_empty() {
     return {
       venues: [],
