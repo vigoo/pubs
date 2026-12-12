@@ -184,7 +184,7 @@ fn compare_places(a : Place, b : Place) -> Int32 {
 ///|
 fn matches_workspace_mode(mode : WorkspaceMode, status : PlaceStatus) -> Bool {
   match mode {
-    Browse => status != Ignored
+    Browse => status != Ignored && status != Deleted
     TriageInbox => status == Inbox
   }
 }

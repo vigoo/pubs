@@ -1,0 +1,125 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "vigoo/gemini_client/model"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct ApiErrorBody {
+  code : Int32?
+  message : String?
+}
+pub fn ApiErrorBody::new(code? : Int32, message? : String) -> Self
+pub fn ApiErrorBody::to_json(Self) -> @json.Json
+pub impl @json.FromJson for ApiErrorBody
+pub impl @json.ToJson for ApiErrorBody
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct Candidate {
+  content : Content?
+  grounding_metadata : GroundingMetadata?
+}
+pub fn Candidate::new(content? : Content, grounding_metadata? : GroundingMetadata) -> Self
+pub fn Candidate::to_json(Self) -> @json.Json
+pub impl @json.FromJson for Candidate
+pub impl @json.ToJson for Candidate
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct Content {
+  role : String?
+  parts : Array[Part]?
+}
+pub fn Content::new(role? : String, parts? : Array[Part]) -> Self
+pub fn Content::to_json(Self) -> @json.Json
+pub impl @json.FromJson for Content
+pub impl @json.ToJson for Content
+
+#derive(Eq, @debug.Debug)
+pub(all) struct GenerateContentRequest {
+  system_instruction : Content?
+  contents : Array[Content]
+  tools : Array[Tool]?
+  generation_config : GenerationConfig?
+}
+pub fn GenerateContentRequest::new(contents~ : Array[Content], system_instruction? : Content, tools? : Array[Tool], generation_config? : GenerationConfig) -> Self
+pub fn GenerateContentRequest::to_json(Self) -> @json.Json
+pub impl @json.FromJson for GenerateContentRequest
+pub impl @json.ToJson for GenerateContentRequest
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct GenerateContentResponse {
+  candidates : Array[Candidate]?
+  error : ApiErrorBody?
+}
+pub fn GenerateContentResponse::new(candidates? : Array[Candidate], error? : ApiErrorBody) -> Self
+pub fn GenerateContentResponse::to_json(Self) -> @json.Json
+pub impl @json.FromJson for GenerateContentResponse
+pub impl @json.ToJson for GenerateContentResponse
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct GenerationConfig {
+  temperature : Double?
+}
+pub fn GenerationConfig::new(temperature? : Double) -> Self
+pub fn GenerationConfig::to_json(Self) -> @json.Json
+pub impl @json.FromJson for GenerationConfig
+pub impl @json.ToJson for GenerationConfig
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct GroundingChunk {
+  web : GroundingWeb?
+}
+pub fn GroundingChunk::new(web? : GroundingWeb) -> Self
+pub fn GroundingChunk::to_json(Self) -> @json.Json
+pub impl @json.FromJson for GroundingChunk
+pub impl @json.ToJson for GroundingChunk
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct GroundingMetadata {
+  grounding_chunks : Array[GroundingChunk]?
+}
+pub fn GroundingMetadata::new(grounding_chunks? : Array[GroundingChunk]) -> Self
+pub fn GroundingMetadata::to_json(Self) -> @json.Json
+pub impl @json.FromJson for GroundingMetadata
+pub impl @json.ToJson for GroundingMetadata
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct GroundingWeb {
+  uri : String?
+  title : String?
+}
+pub fn GroundingWeb::new(uri? : String, title? : String) -> Self
+pub fn GroundingWeb::to_json(Self) -> @json.Json
+pub impl @json.FromJson for GroundingWeb
+pub impl @json.ToJson for GroundingWeb
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct Part {
+  text : String?
+  thought : Bool?
+}
+pub fn Part::new(text? : String, thought? : Bool) -> Self
+pub fn Part::to_json(Self) -> @json.Json
+pub impl @json.FromJson for Part
+pub impl @json.ToJson for Part
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Tool {
+  google_search : @json.Json?
+}
+pub fn Tool::new(google_search? : @json.Json) -> Self
+pub fn Tool::to_json(Self) -> @json.Json
+pub impl @json.FromJson for Tool
+pub impl @json.ToJson for Tool
+
+// Type aliases
+pub using @json {type Json as GoogleSearchTool}
+
+// Traits

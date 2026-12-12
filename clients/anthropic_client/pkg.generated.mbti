@@ -1,0 +1,58 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "vigoo/anthropic_client"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "vigoo/anthropic_client/model",
+  "vigoo/openapi_client_runtime",
+}
+
+// Values
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ApiError {
+  Transport(@openapi_client_runtime.TransportError)
+  Decode(status~ : Int32, message~ : String, body~ : String)
+  InvalidParam(name~ : String, message~ : String)
+  Api(status~ : Int32, body~ : String, parsed~ : @json.Json?)
+}
+
+// Types and methods
+pub struct AnthropicClient[T] {
+  // private fields
+}
+pub fn[T] AnthropicClient::config(Self[T]) -> ClientConfig
+pub async fn[T : @openapi_client_runtime.Transport] AnthropicClient::create_message(Self[T], x_api_key~ : String, anthropic_version~ : String, body~ : @model.CreateMessageRequest) -> @model.MessageResponse raise ApiError
+pub fn[T] AnthropicClient::new(T, base_url? : String, auth? : Auth, default_headers? : @openapi_client_runtime.Headers) -> Self[T]
+pub fn[T] AnthropicClient::with_auth(Self[T], Auth) -> Self[T]
+pub fn[T] AnthropicClient::with_base_url(Self[T], String) -> Self[T]
+pub fn[T] AnthropicClient::with_config(T, ClientConfig) -> Self[T]
+pub impl[T : @openapi_client_runtime.Transport] CoreClient for AnthropicClient[T]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Auth {
+  None
+  Bearer(String)
+  Basic(username~ : String, password~ : String)
+  ApiKeyHeader(name~ : String, value~ : String)
+  ApiKeyQuery(name~ : String, value~ : String)
+  ApiKeyCookie(name~ : String, value~ : String)
+  Combined(Array[Auth])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ClientConfig {
+  base_url : String
+  auth : Auth
+  default_headers : @openapi_client_runtime.Headers
+}
+pub fn ClientConfig::new(base_url? : String, auth? : Auth, default_headers? : @openapi_client_runtime.Headers) -> Self
+
+// Type aliases
+
+// Traits
+pub(open) trait CoreClient {
+  async fn create_message(Self, x_api_key~ : String, anthropic_version~ : String, body~ : @model.CreateMessageRequest) -> @model.MessageResponse raise ApiError
+}

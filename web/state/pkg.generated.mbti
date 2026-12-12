@@ -7,55 +7,164 @@ import {
 }
 
 // Values
-pub fn init_state(capabilities? : @domain.RepoCapabilities) -> (AppState, Array[Effect])
+pub fn build_create_input(EditForm) -> Result[@domain.CreatePlaceInput, String]
+
+pub fn build_place_patch(@domain.Place, EditForm) -> Result[@domain.PlacePatch?, String]
+
+pub fn format_import_report(@domain.ImportReport) -> String
+
+pub fn init_state(capabilities? : @domain.RepoCapabilities, is_localhost? : Bool) -> (AppState, Array[Effect])
 
 pub fn update(AppState, Msg) -> (AppState, Array[Effect])
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum ActiveModal {
+  NoModal
+  QuickAddModal(QuickAddState)
+  SyncModal(SyncModalState)
+  TombstonesModal(TombstonesModalState)
+}
+
 #derive(Eq)
 pub(all) struct AppState {
   capabilities : @domain.RepoCapabilities
+  session : @domain.SessionInfo
+  session_request_id : Int32
+  is_localhost : Bool
   catalog : @domain.CatalogSnapshot
   load_state : @domain.LoadState
   load_request_id : Int32
+  edit_req_id : Int32
+  delete_req_id : Int32
+  enrichment_req_id : Int32
+  modal_seq : Int32
   filters : @domain.FilterState
   derived : @domain.CatalogView
   derived_seq : Int32
   expanded_country : String?
   expanded_town : String?
   detail : DetailMode
+  confirm_delete_id : String?
+  deleting_id : String?
+  enrichment : EnrichmentUiState
+  modal : ActiveModal
+  toast : Toast?
   mode : @domain.WorkspaceMode
   map_mode : @domain.MapMode
   map_style : @domain.MapStyle
   map_error : String?
   mobile_sidebar_open : Bool
 }
+pub fn AppState::is_modal_busy(Self) -> Bool
+pub fn AppState::is_picking_coord(Self) -> Bool
 pub fn AppState::selected_place(Self) -> @domain.Place?
 pub fn AppState::selected_place_id(Self) -> String?
+
+#derive(@debug.Debug)
+pub struct CsvPayload {
+  rev : Int32
+  filename : String
+  text : String
+}
+pub fn CsvPayload::new(String, String) -> Self
+pub impl Eq for CsvPayload
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DetailMode {
   Closed
   Viewing(String)
+  Editing(String, @domain.Place, EditForm)
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EditForm {
+  name : String
+  category : @domain.PlaceCategory
+  status : @domain.PlaceStatus
+  city : String
+  country : String
+  address : String
+  lat_str : String
+  lng_str : String
+  website : String
+  business_status : String
+  notes : String
+  validation_error : String?
+  saving : Bool
+  picking_coord : Bool
+}
+pub fn EditForm::empty_with_hints(String, String, String) -> Self
+pub fn EditForm::from_create_input(@domain.CreatePlaceInput, business_status? : String?) -> Self
+pub fn EditForm::from_place(@domain.Place) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Effect {
   LoadCatalog(Int32)
+  LoadSession(Int32)
   InitMap(@domain.MapStyle)
   SyncMap(String, String)
   SetMapSelected(String)
   SetMapMode(@domain.MapMode)
+  SetPickedCoord(Double, Double)
+  ClearPickedCoord
   FlyTo(Double, Double, Double, Bool)
   FitBounds(Double, Double, Double, Double, Bool)
   ResetMapView(Bool)
   SetMapStyle(@domain.MapStyle)
   ScrollSidebarToPlace(String)
   FocusDetailPanel
+  FocusModalDialog
   RestorePlaceFocus(String)
   SetBodyDetailOpen(Bool)
+  NavigateSameOrigin(String)
+  SetLocalTestAuth(Bool)
+  ReadCsvFile(Int32, String)
+  ClearFileInput(String)
+  CreatePlace(Int32, @domain.CreatePlaceInput)
+  UpdatePlace(String, Int32, @domain.PlacePatch)
+  DeletePlace(String, Int32)
+  RestorePlace(Int32, String)
+  LoadTombstones(Int32)
+  LoadPendingEnrichment(String, Int32)
+  EnrichPlace(String, Int32)
+  ApplyEnrichment(String, Int32)
+  DiscardEnrichment(String, Int32)
+  QuickAddPreview(Int32, @domain.QuickAddRequest)
+  QuickAddCommit(Int32, @domain.QuickAddDraft)
+  LoadSyncStatus(Int32)
+  SyncUntappdCsv(Int32, String)
+  SyncUntappdRss(Int32, String?)
+  ConfigureSyncSchedule(Int32, @domain.SyncScheduleRequest)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EnrichmentUiState {
+  NoEnrichment
+  LoadingEnrichment(String)
+  RunningEnrichment(String)
+  ProposalReady(String, @domain.EnrichmentProposal)
+  ApplyingEnrichment(String, @domain.EnrichmentProposal)
+  DiscardingEnrichment(String, @domain.EnrichmentProposal)
+  EnrichmentError(String, String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FormField {
+  Name(String)
+  Category(@domain.PlaceCategory)
+  Status(@domain.PlaceStatus)
+  City(String)
+  Country(String)
+  Address(String)
+  Lat(String)
+  Lng(String)
+  ClearCoords
+  Website(String)
+  BusinessStatus(String)
+  Notes(String)
 }
 
 #derive(Eq, @debug.Debug)
@@ -63,6 +172,12 @@ pub(all) enum Msg {
   CatalogLoaded(Int32, @domain.CatalogSnapshot)
   CatalogLoadFailed(Int32, @domain.RepoError)
   RetryLoadCatalog
+  SessionLoaded(Int32, @domain.SessionInfo)
+  SessionLoadFailed(Int32, @domain.RepoError)
+  StartLogin
+  DevSignInLocal
+  DevSignOutLocal
+  SetWorkspaceMode(@domain.WorkspaceMode)
   SetQuery(String)
   SetCategory(@domain.CategoryFilter)
   ToggleUntappd
@@ -79,8 +194,127 @@ pub(all) enum Msg {
   MapCoordPicked(Double, Double)
   MapError(String)
   ClearMapError
+  DismissToast
   ToggleMobileSidebar
   EscapePressed
+  StartEditPlace(String)
+  CancelEditPlace
+  EditFormChanged(FormField)
+  StartPickCoord
+  CancelPickCoord
+  SubmitEditPlace
+  PlaceUpdated(Int32, @domain.Place)
+  PlaceUpdateFailed(String, Int32, @domain.RepoError)
+  RequestDeletePlace(String)
+  CancelDeletePlace
+  ConfirmDeletePlace(String)
+  PlaceDeleted(Int32, @domain.TombstoneEntry)
+  PlaceDeleteFailed(String, Int32, @domain.RepoError)
+  OpenTombstonesModal
+  TombstonesLoaded(Int32, Array[@domain.TombstoneEntry])
+  TombstonesLoadFailed(Int32, @domain.RepoError)
+  RestoreTombstone(String)
+  PlaceRestored(Int32, @domain.Place)
+  PlaceRestoreFailed(Int32, String, @domain.RepoError)
+  StartEnrichPlace(String)
+  EnrichmentLoaded(String, Int32, @domain.EnrichmentProposal?)
+  EnrichmentLoadFailed(String, Int32, @domain.RepoError)
+  EnrichmentGenerated(String, Int32, @domain.EnrichmentProposal)
+  EnrichmentFailed(String, Int32, @domain.RepoError)
+  ApplyEnrichment(String)
+  EnrichmentApplied(Int32, @domain.Place)
+  EnrichmentApplyFailed(String, Int32, @domain.RepoError)
+  DiscardEnrichment(String)
+  EnrichmentDiscarded(String, Int32)
+  EnrichmentDiscardFailed(String, Int32, @domain.RepoError)
+  DismissEnrichmentError
+  OpenQuickAddModal
+  QuickAddSetQuery(String)
+  QuickAddSetCityHint(String)
+  QuickAddSetCountryHint(String)
+  QuickAddRunAI
+  QuickAddSwitchManual
+  QuickAddBackToSearch
+  QuickAddPreviewReady(Int32, @domain.QuickAddDraft)
+  QuickAddPreviewFailed(Int32, @domain.RepoError)
+  QuickAddFormChanged(FormField)
+  QuickAddSubmit
+  PlaceCreated(Int32, @domain.Place)
+  PlaceCreateFailed(Int32, @domain.RepoError)
+  OpenSyncModal
+  SyncStatusLoaded(Int32, @domain.SyncStatus)
+  SyncStatusLoadFailed(Int32, @domain.RepoError)
+  SyncCsvFileSelected
+  SyncCsvFileRead(Int32, String, String)
+  SyncCsvFileError(Int32, String)
+  SubmitSyncCsv
+  SyncCsvCompleted(Int32, @domain.ImportReport)
+  SyncCsvFailed(Int32, @domain.RepoError)
+  SyncRssUrlChanged(String)
+  SubmitSyncRss
+  SyncRssCompleted(Int32, @domain.ImportReport)
+  SyncRssFailed(Int32, @domain.RepoError)
+  SyncScheduleEnabledChanged(Bool)
+  SyncScheduleIntervalChanged(String)
+  SubmitSyncSchedule
+  SyncScheduleSaved(Int32, @domain.SyncStatus)
+  SyncScheduleFailed(Int32, @domain.RepoError)
+  CloseModal
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct QuickAddState {
+  query : String
+  city_hint : String
+  country_hint : String
+  step : QuickAddStep
+  error : String?
+}
+pub fn QuickAddState::initial() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum QuickAddStep {
+  SearchInput
+  Researching
+  ReviewDraft(@domain.QuickAddDraft, EditForm)
+  ManualEntry(EditForm)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SyncModalState {
+  loading : Bool
+  status : @domain.SyncStatus?
+  csv_payload : CsvPayload?
+  csv_uploading : Bool
+  rss_url_input : String
+  rss_syncing : Bool
+  schedule_enabled : Bool
+  schedule_interval_mins : String
+  schedule_saving : Bool
+  last_message : String?
+  error : String?
+}
+pub fn SyncModalState::initial() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Toast {
+  kind : ToastKind
+  message : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ToastKind {
+  Success
+  Error
+  Info
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TombstonesModalState {
+  loading : Bool
+  entries : Array[@domain.TombstoneEntry]
+  restoring_id : String?
+  error : String?
 }
 
 // Type aliases

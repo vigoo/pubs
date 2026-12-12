@@ -1,0 +1,4 @@
+members = [
+  ".",
+  "../clients/pubs_api_client",
+]

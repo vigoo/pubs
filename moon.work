@@ -1,0 +1,8 @@
+members = [
+  "./backend",
+  "./.golem-rc1-sdk/golem_sdk",
+  "./clients/google_places_client",
+  "./clients/gemini_client",
+  "./clients/openai_client",
+  "./clients/anthropic_client",
+]

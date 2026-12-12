@@ -1,0 +1,102 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "vigoo/anthropic_client/model"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct AnthropicError {
+  message : String?
+}
+pub fn AnthropicError::new(message? : String) -> Self
+pub fn AnthropicError::to_json(Self) -> @json.Json
+pub impl @json.FromJson for AnthropicError
+pub impl @json.ToJson for AnthropicError
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct Citation {
+  type_ : String?
+  url : String?
+  title : String?
+}
+pub fn Citation::new(type_? : String, url? : String, title? : String) -> Self
+pub fn Citation::to_json(Self) -> @json.Json
+pub impl @json.FromJson for Citation
+pub impl @json.ToJson for Citation
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct CreateMessageRequest {
+  model : String
+  max_tokens : Int32
+  system : String?
+  tools : Array[WebSearchTool]?
+  messages : Array[MessageParam]
+}
+pub fn CreateMessageRequest::new(model~ : String, max_tokens~ : Int32, messages~ : Array[MessageParam], system? : String, tools? : Array[WebSearchTool]) -> Self
+pub fn CreateMessageRequest::to_json(Self) -> @json.Json
+pub impl @json.FromJson for CreateMessageRequest
+pub impl @json.ToJson for CreateMessageRequest
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct MessageParam {
+  role : String
+  content : String
+}
+pub fn MessageParam::to_json(Self) -> @json.Json
+pub impl @json.FromJson for MessageParam
+pub impl @json.ToJson for MessageParam
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct MessageResponse {
+  content : Array[ResponseContentBlock]?
+  error : AnthropicError?
+}
+pub fn MessageResponse::new(content? : Array[ResponseContentBlock], error? : AnthropicError) -> Self
+pub fn MessageResponse::to_json(Self) -> @json.Json
+pub impl @json.FromJson for MessageResponse
+pub impl @json.ToJson for MessageResponse
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct ResponseContentBlock {
+  type_ : String?
+  text : String?
+  citations : Array[Citation]?
+  content : Array[WebSearchResultItem]?
+}
+pub fn ResponseContentBlock::new(type_? : String, text? : String, citations? : Array[Citation], content? : Array[WebSearchResultItem]) -> Self
+pub fn ResponseContentBlock::to_json(Self) -> @json.Json
+pub impl @json.FromJson for ResponseContentBlock
+pub impl @json.ToJson for ResponseContentBlock
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct WebSearchResultItem {
+  type_ : String?
+  url : String?
+  title : String?
+}
+pub fn WebSearchResultItem::new(type_? : String, url? : String, title? : String) -> Self
+pub fn WebSearchResultItem::to_json(Self) -> @json.Json
+pub impl @json.FromJson for WebSearchResultItem
+pub impl @json.ToJson for WebSearchResultItem
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct WebSearchTool {
+  type_ : String
+  name : String
+  max_uses : Int32?
+}
+pub fn WebSearchTool::new(type_~ : String, name~ : String, max_uses? : Int32) -> Self
+pub fn WebSearchTool::to_json(Self) -> @json.Json
+pub impl @json.FromJson for WebSearchTool
+pub impl @json.ToJson for WebSearchTool
+
+// Type aliases
+
+// Traits

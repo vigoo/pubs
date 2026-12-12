@@ -1,7 +1,21 @@
 import {
+  "moonbitlang/core/json",
+  "moonbitlang/core/async/js_async",
+  "vigoo/openapi_client_runtime" @runtime,
+  "vigoo/openapi_client_runtime/transport/js_fetch",
+  "vigoo/pubs_api_client" @pubs_api,
+  "vigoo/pubs_api_client/model" @pubs_model,
   "vigoo/pubs_web/domain",
 }
 
+supported_targets = "js"
+
 options(
-  targets: { "embedded_js.mbt": [ "js" ] },
+  "allow-experimental-packages": [
+    "moonbitlang/core/async/js_async",
+  ],
+  targets: {
+    "embedded_js.mbt": [ "js" ],
+    "golem_http_js.mbt": [ "js" ],
+  },
 )

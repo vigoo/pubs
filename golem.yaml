@@ -1,0 +1,156 @@
+# Schema for IDEA:
+# $schema: https://schema.golem.cloud/app/golem/1.6.0/golem.schema.json
+# Schema for vscode-yaml:
+# yaml-language-server: $schema=https://schema.golem.cloud/app/golem/1.6.0/golem.schema.json
+
+manifestVersion: 1.6.0
+
+app: pubs
+
+version:
+  git:
+    tagPattern: "v*"
+    hashFallback: true
+    staticFallback: "v0.0.0"
+
+localServer:
+  routerAddr: 127.0.0.1
+  routerPort: 9881
+  customRequestPort: 9006
+  mcpPort: 9007
+  portsFile: .golem/ports.json
+  dataDir: .golem/data
+
+environments:
+  local:
+    default: true
+    server: local
+    componentPresets: debug
+    version:
+      git:
+        allowDirty: true
+  railway:
+    componentPresets: release
+
+componentTemplates:
+  moonbit-rc1:
+    guestLanguage: moonbit
+    presets:
+      debug:
+        default: true
+        build:
+          - command: "./.golem-rc1-sdk/golem_sdk_tools/_build/native/release/build/cmd/cmd.exe reexports .golem-rc1-sdk/golem_sdk {{ componentDir }}"
+            dir: "{{ appRootDir }}"
+          - command: "./.golem-rc1-sdk/golem_sdk_tools/_build/native/release/build/cmd/cmd.exe agents {{ componentDir }} --component-dir {{ componentDir }}"
+            dir: "{{ appRootDir }}"
+          - command: "moon -C {{ componentDir }} build --target wasm --target-dir {{ appRootDir }}/_build"
+            dir: "{{ appRootDir }}"
+          - command: "wasm-tools component embed .golem-rc1-sdk/golem_sdk/wit _build/wasm/debug/build/pubs_backend/pubs_backend.wasm --world agent-guest --encoding utf16 --output _build/wasm/debug/pubs_backend.embed.wasm"
+            dir: "{{ appRootDir }}"
+            mkdirs:
+              - "{{ appRootDir }}/_build/wasm/debug"
+            sources:
+              - ".golem-rc1-sdk/golem_sdk/wit"
+              - "_build/wasm/debug/build/pubs_backend/pubs_backend.wasm"
+            targets:
+              - "_build/wasm/debug/pubs_backend.embed.wasm"
+          - command: "wasm-tools component new _build/wasm/debug/pubs_backend.embed.wasm --output _build/wasm/debug/pubs_backend.agent.wasm"
+            dir: "{{ appRootDir }}"
+            sources:
+              - "_build/wasm/debug/pubs_backend.embed.wasm"
+            targets:
+              - "_build/wasm/debug/pubs_backend.agent.wasm"
+        componentWasm: "{{ appRootDir }}/_build/wasm/debug/pubs_backend.agent.wasm"
+      release:
+        build:
+          - command: "./.golem-rc1-sdk/golem_sdk_tools/_build/native/release/build/cmd/cmd.exe reexports .golem-rc1-sdk/golem_sdk {{ componentDir }}"
+            dir: "{{ appRootDir }}"
+          - command: "./.golem-rc1-sdk/golem_sdk_tools/_build/native/release/build/cmd/cmd.exe agents {{ componentDir }} --component-dir {{ componentDir }}"
+            dir: "{{ appRootDir }}"
+          - command: "moon -C {{ componentDir }} build --target wasm --release --target-dir {{ appRootDir }}/_build"
+            dir: "{{ appRootDir }}"
+          - command: "wasm-tools component embed .golem-rc1-sdk/golem_sdk/wit _build/wasm/release/build/pubs_backend/pubs_backend.wasm --world agent-guest --encoding utf16 --output _build/wasm/release/pubs_backend.embed.wasm"
+            dir: "{{ appRootDir }}"
+            mkdirs:
+              - "{{ appRootDir }}/_build/wasm/release"
+            sources:
+              - ".golem-rc1-sdk/golem_sdk/wit"
+              - "_build/wasm/release/build/pubs_backend/pubs_backend.wasm"
+            targets:
+              - "_build/wasm/release/pubs_backend.embed.wasm"
+          - command: "wasm-tools component new _build/wasm/release/pubs_backend.embed.wasm --output _build/wasm/release/pubs_backend.agent.wasm"
+            dir: "{{ appRootDir }}"
+            sources:
+              - "_build/wasm/release/pubs_backend.embed.wasm"
+            targets:
+              - "_build/wasm/release/pubs_backend.agent.wasm"
+        componentWasm: "{{ appRootDir }}/_build/wasm/release/pubs_backend.agent.wasm"
+
+components:
+  pubs:backend:
+    dir: backend
+    templates: moonbit-rc1
+    files:
+      - sourcePath: ./web-dist/
+        targetPath: /www/
+        permissions: read-only
+
+agents:
+  CatalogAgent:
+    presets:
+      app-env:local:
+        config:
+          allowed_editor_emails:
+            - "editor@local.test"
+      app-env:railway:
+        config:
+          allowed_editor_emails:
+            - "{{ PUBS_EDITOR_EMAIL }}"
+  EnricherAgent:
+    config:
+      llm_provider: "gemini"
+      llm_model: "gemini-2.5-flash"
+
+secretDefaults:
+  local:
+    llmApiKey: ""
+    googlePlacesApiKey: ""
+  railway:
+    # Empty placeholders so initial deploys and upgrades never require secrets in shell env.
+    # Provision real keys out-of-band via `golem --profile railway -E railway secret update <key> --value-stdin`.
+    llmApiKey: ""
+    googlePlacesApiKey: ""
+
+httpApi:
+  deployments:
+    local:
+      - subdomain: pubs
+        agents:
+          WebAssetsAgent: {}
+          AuthAgent:
+            testSessionHeaderName: X-Test-Auth
+          CatalogAgent:
+            testSessionHeaderName: X-Test-Auth
+    railway:
+      # Replace with your real Railway public domain before running `golem --profile railway -E railway deploy --yes`.
+      - domain: pubs.example.com
+        scheme: https
+        agents:
+          WebAssetsAgent: {}
+          AuthAgent:
+            securityScheme: google-oidc
+          CatalogAgent:
+            securityScheme: google-oidc
+
+mcp:
+  deployments:
+    local:
+      - subdomain: pubs
+        agents:
+          CatalogAgent: {}
+    railway:
+      # Replace with your real Railway MCP domain before running `golem --profile railway -E railway deploy --yes`.
+      - domain: mcp.pubs.example.com
+        agents:
+          CatalogAgent:
+            securityScheme: google-oidc-mcp

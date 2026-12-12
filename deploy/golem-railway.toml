@@ -1,0 +1,61 @@
+# Single-executable Golem 1.6.4 server configuration for Railway.
+#
+# All secrets and the public management hostname are injected at runtime by
+# deploy/entrypoint.sh via GOLEM__* environment variables — NEVER commit secrets here.
+#
+# Architecture:
+# - `[router]` binds `::` on `$PORT` (passed via `--router-port` by entrypoint.sh)
+#   and routes requests by `Host` header:
+#     * `Host == GOLEM_MANAGEMENT_HOST` -> Golem Management API (protected by GOLEM_ADMIN_TOKEN)
+#     * Any other `Host`                -> Deployed HTTP APIs (Hops & Amps web/API) & MCP
+# - All internal services (registry, shard_manager, worker_service, worker_executor,
+#   component_compilation_service) remain bound strictly to loopback `127.0.0.1` so no
+#   unauthenticated internal gRPC listeners are ever exposed outside the container.
+
+data_dir = "/var/lib/golem"
+
+[router]
+address = "::"
+port = 8080
+
+[registry_service]
+bind_address = "127.0.0.1"
+environment = "production"
+# Default ".*" matches no browser Origin; Hops & Amps frontend is served same-origin.
+cors_origin_regex = ".*"
+
+[registry_service.security_scheme]
+strict_issuer_url_validation = true
+
+[shard_manager]
+bind_address = "127.0.0.1"
+
+[component_compilation_service]
+bind_address = "127.0.0.1"
+
+[worker_service]
+bind_address = "127.0.0.1"
+environment = "production"
+
+[worker_service.route_resolver]
+# Override via GOLEM__WORKER_SERVICE__ROUTE_RESOLVER__TRUSTED_INGRESS_ADDRESSES
+# if an upstream reverse proxy forwards the original domain via X-Forwarded-Host.
+trusted_ingress_addresses = []
+
+[worker_service.invocation_session_tokens]
+issuer = "pubs-railway"
+
+[worker_executor]
+bind_address = "127.0.0.1"
+
+[worker_executor.agent_webhooks_service]
+use_https_for_webhook_url = true
+
+# Keep resident active agents bounded so catalogs with 850+ PubAgent/TownAgent/CountryAgent
+# actors fit comfortably within a 2-4 GiB Railway container without tripping RSS admission limits.
+[worker_executor.limits]
+max_active_agents = 128
+
+[worker_executor.active_agents]
+drop_when_full = 0.25
+ttl = "30m"

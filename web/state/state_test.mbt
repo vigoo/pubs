@@ -29,6 +29,7 @@ fn sample_snapshot() -> @domain.CatalogSnapshot {
     photos: [],
     flags: [],
     notes: None,
+    manually_edited: None,
   }
   let p2 : @domain.Place = {
     ..p1,
@@ -53,9 +54,9 @@ fn sample_snapshot() -> @domain.CatalogSnapshot {
 }
 
 ///|
-test "init decouples InitMap + LoadCatalog, rejects stale request_id, and supports RetryLoadCatalog" {
+test "init decouples InitMap + LoadCatalog + LoadSession, rejects stale request_id, and supports RetryLoadCatalog" {
   let (s0, e0) = @state.init_state()
-  assert_eq(e0, [InitMap(Dark), LoadCatalog(1)])
+  assert_eq(e0, [InitMap(Dark), LoadCatalog(1), LoadSession(1)])
   assert_eq(s0.load_state, Loading)
   // Stale request ID is ignored
   let (s_stale, e_stale) = @state.update(
@@ -147,4 +148,194 @@ test "SetMapStyle allows retry after MapError and clears error banner" {
   let (s2, e2) = @state.update(s1, SetMapStyle(Dark))
   assert_eq(s2.map_error, None)
   assert_eq(e2, [SetMapStyle(Dark)])
+}
+
+///|
+test "Editor session unlocks editing, PickCoord populates form, and SubmitEditPlace builds minimal patch" {
+  let (s0, _) = @state.init_state(is_localhost=true)
+  let (s1, _) = @state.update(s0, CatalogLoaded(1, sample_snapshot()))
+  let editor_sess : @domain.SessionInfo = {
+    authenticated: true,
+    email: Some("editor@local.test"),
+    name: Some("Local Editor"),
+    picture: None,
+    can_edit: true,
+  }
+  let (s2, _) = @state.update(s1, SessionLoaded(1, editor_sess))
+  assert_true(s2.capabilities.can_edit)
+  let (s3, e3) = @state.update(s2, SelectPlace("p1"))
+  assert_true(e3.contains(LoadPendingEnrichment("p1", 1)))
+  let (s4, _) = @state.update(s3, StartEditPlace("p1"))
+  assert_true(s4.detail is Editing("p1", _, _))
+  // Pick coordinate on map hides detail body class & restores on pick
+  let (s5, e5) = @state.update(s4, StartPickCoord)
+  assert_eq(s5.map_mode, PickCoord)
+  assert_true(e5.contains(SetMapMode(PickCoord)))
+  assert_true(e5.contains(SetBodyDetailOpen(false)))
+  let (s6, e6) = @state.update(s5, MapCoordPicked(10.3112, 43.5535))
+  assert_eq(s6.map_mode, Browse)
+  assert_true(e6.contains(SetMapMode(Browse)))
+  assert_true(e6.contains(SetPickedCoord(10.3112, 43.5535)))
+  assert_true(e6.contains(SetBodyDetailOpen(true)))
+  // ClearCoords clears picked pin too
+  let (_, e_clr) = @state.update(s6, EditFormChanged(ClearCoords))
+  assert_true(e_clr.contains(ClearPickedCoord))
+  // Change notes and submit -> produces UpdatePlace effect with minimal patch
+  let (s7, _) = @state.update(s6, EditFormChanged(Notes("Best stout")))
+  let (s8, e8) = @state.update(s7, SubmitEditPlace)
+  assert_true(s8.detail is Editing("p1", _, _))
+  assert_true(e8.length() == 1 && e8[0] is UpdatePlace("p1", 1, _))
+  // Unauthorized error downgrades stale session immediately so Sign In reappears
+  let (s_unauth, _) = @state.update(
+    s8,
+    PlaceUpdateFailed("p1", 1, Unauthorized),
+  )
+  assert_eq(s_unauth.session.authenticated, false)
+  assert_eq(s_unauth.capabilities.can_edit, false)
+}
+
+///|
+test "Delete removes place from snapshot and RestoreTombstone brings it back" {
+  let (s0, _) = @state.init_state()
+  let (s1, _) = @state.update(s0, CatalogLoaded(1, sample_snapshot()))
+  let editor_sess : @domain.SessionInfo = {
+    authenticated: true,
+    email: Some("editor@local.test"),
+    name: None,
+    picture: None,
+    can_edit: true,
+  }
+  let (s2, _) = @state.update(s1, SessionLoaded(1, editor_sess))
+  let (s3, _) = @state.update(s2, SelectPlace("p1"))
+  let (s4, _) = @state.update(s3, RequestDeletePlace("p1"))
+  assert_eq(s4.confirm_delete_id, Some("p1"))
+  let (s5, e5) = @state.update(s4, ConfirmDeletePlace("p1"))
+  assert_eq(e5, [DeletePlace("p1", 1)])
+  let ts : @domain.TombstoneEntry = {
+    pub_id: "p1",
+    name: "Black Isle Bar",
+    city: Some("Inverness"),
+    country: Some("United Kingdom"),
+    deleted_at: "2026-12-11T10:00:00Z",
+    deleted_by: "editor@local.test",
+    previous_status: Inbox,
+    identity_keys: [],
+  }
+  let (s6, _) = @state.update(s5, PlaceDeleted(1, ts))
+  assert_true(s6.catalog.get("p1") is None)
+  assert_eq(s6.detail, Closed)
+  let (s7, _) = @state.update(s6, OpenTombstonesModal)
+  let (s8, _) = @state.update(s7, TombstonesLoaded(1, [ts]))
+  let (s9, e9) = @state.update(s8, RestoreTombstone("p1"))
+  assert_eq(e9, [RestorePlace(1, "p1")])
+  let orig_p1 = sample_snapshot().get("p1").unwrap()
+  let (s10, _) = @state.update(s9, PlaceRestored(1, orig_p1))
+  assert_true(s10.catalog.get("p1") is Some(_))
+}
+
+///|
+test "Quick-Add manual flow, Sync CSV/RSS flows, and stale modal response rejection" {
+  let (s0, _) = @state.init_state()
+  let editor_sess : @domain.SessionInfo = {
+    authenticated: true,
+    email: Some("editor@local.test"),
+    name: None,
+    picture: None,
+    can_edit: true,
+  }
+  let (s1, _) = @state.update(s0, SessionLoaded(1, editor_sess))
+  let (s2, _) = @state.update(s1, OpenQuickAddModal)
+  let (s3, _) = @state.update(s2, QuickAddSetQuery("Piano B"))
+  let (s4, _) = @state.update(s3, QuickAddSwitchManual)
+  let (s5, e5) = @state.update(s4, QuickAddSubmit)
+  assert_true(e5.length() == 1 && e5[0] is CreatePlace(2, _))
+  // CloseModal blocked while QuickAdd is saving
+  let (s5_close, _) = @state.update(s5, CloseModal)
+  assert_true(s5_close.modal is QuickAddModal(_))
+  let (s5_err, _) = @state.update(
+    s5,
+    PlaceCreateFailed(2, Validation("Bad input")),
+  )
+  let (s6, e6) = @state.update(s5_err, OpenSyncModal)
+  assert_true(e6.contains(LoadSyncStatus(3)))
+  let (s7, _) = @state.update(s6, SyncCsvFileRead(3, "checkins.csv", "a,b\n1,2"))
+  let (s8, e8) = @state.update(s7, SubmitSyncCsv)
+  assert_eq(e8, [SyncUntappdCsv(3, "a,b\n1,2")])
+  let rep : @domain.ImportReport = {
+    imported: 2,
+    updated: 1,
+    merged_manually_edited: 0,
+    skipped_tombstoned: 1,
+    skipped_invalid: 0,
+  }
+  let (s9, e9) = @state.update(s8, SyncCsvCompleted(3, rep))
+  assert_true(s9.toast is Some(_))
+  assert_true(e9.contains(LoadSyncStatus(3)))
+  assert_true(e9.contains(ClearFileInput("sync-csv-input")))
+}
+
+///|
+test "Backup & Restore modal enforces editor gating, ReplaceAll confirmation, and catalog reload" {
+  let (s0, _) = @state.init_state()
+  // Anonymous users cannot open Backup modal
+  let (s_anon, e_anon) = @state.update(s0, OpenBackupModal)
+  assert_eq(s_anon.modal, NoModal)
+  assert_eq(e_anon, [])
+  // Sign in as allowlisted editor
+  let editor_sess : @domain.SessionInfo = {
+    authenticated: true,
+    email: Some("editor@local.test"),
+    name: Some("Local Editor"),
+    picture: None,
+    can_edit: true,
+  }
+  let (s1, _) = @state.update(s0, SessionLoaded(1, editor_sess))
+  let (s2, e2) = @state.update(s1, OpenBackupModal)
+  assert_true(s2.modal is BackupModal(_))
+  assert_true(e2.contains(FocusModalDialog))
+  // Export flow
+  let (s3, e3) = @state.update(s2, ExportBackupClicked)
+  assert_eq(e3, [ExportBackup(1)])
+  assert_true(s3.is_modal_busy())
+  let sample_backup_json = "{\"format\":\"hops-and-amps-backup\",\"schema_version\":1,\"exported_at\":\"2026-12-12T13:20:22Z\",\"exported_by\":\"editor@local.test\",\"next_manual_seq\":1,\"places\":[],\"tombstones\":[],\"deleted_places\":[],\"sync_config\":null}"
+  let snap = @domain.decode_backup_json(sample_backup_json).unwrap()
+  let (s4, e4) = @state.update(
+    s3,
+    BackupExported(1, snap, sample_backup_json),
+  )
+  assert_true(!s4.is_modal_busy())
+  assert_eq(
+    e4,
+    [DownloadJsonFile("hops-and-amps-backup-2026-12-12.json", sample_backup_json)],
+  )
+  // Restore flow with ReplaceAll confirmation guard
+  let (s5, _) = @state.update(
+    s4,
+    BackupFileRead(1, "backup.json", sample_backup_json),
+  )
+  let (s6, _) = @state.update(s5, SetRestoreMode(ReplaceAll))
+  // Unconfirmed ReplaceAll must be blocked
+  let (s7, e7) = @state.update(s6, SubmitRestoreBackup)
+  assert_eq(e7, [])
+  assert_true(
+    match s7.modal {
+      BackupModal(bm) => bm.error is Some(_)
+      _ => false
+    },
+  )
+  let (s8, _) = @state.update(s7, SetReplaceConfirmed(true))
+  let (s9, e9) = @state.update(s8, SubmitRestoreBackup)
+  assert_true(e9.length() == 1 && e9[0] is RestoreBackup(1, _, ReplaceAll))
+  let rep : @domain.RestoreReport = {
+    places_restored: 10,
+    places_removed: 2,
+    tombstones_restored: 1,
+    sync_schedule_updated: false,
+    background_hydration_queued: false,
+    warnings: [],
+  }
+  let (s10, e10) = @state.update(s9, BackupRestored(1, rep))
+  assert_true(e10.contains(ClearFileInput("backup-json-input")))
+  assert_true(e10.any(fn(eff) { eff is LoadCatalog(_) }))
+  assert_true(s10.toast is Some(_))
 }

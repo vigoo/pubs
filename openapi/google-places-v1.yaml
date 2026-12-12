@@ -1,0 +1,157 @@
+openapi: 3.1.0
+info:
+  title: Google Places API (New) - Catalog Subset
+  version: 1.0.0
+servers:
+  - url: https://places.googleapis.com
+paths:
+  /v1/places/{placeId}:
+    get:
+      operationId: getPlace
+      summary: Get Place Details by Google Place ID
+      parameters:
+        - name: placeId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: X-Goog-Api-Key
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-Goog-FieldMask
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Place details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Place"
+  /v1/places:searchText:
+    post:
+      operationId: searchText
+      summary: Search places by text query with optional circular locationBias
+      parameters:
+        - name: X-Goog-Api-Key
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-Goog-FieldMask
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SearchTextRequest"
+      responses:
+        "200":
+          description: Text search results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchTextResponse"
+components:
+  schemas:
+    LocalizedText:
+      type: object
+      properties:
+        text:
+          type: string
+        languageCode:
+          type: string
+    LatLng:
+      type: object
+      properties:
+        latitude:
+          type: number
+          format: double
+        longitude:
+          type: number
+          format: double
+    Circle:
+      type: object
+      required:
+        - center
+        - radius
+      properties:
+        center:
+          $ref: "#/components/schemas/LatLng"
+        radius:
+          type: number
+          format: double
+    LocationBias:
+      type: object
+      properties:
+        circle:
+          $ref: "#/components/schemas/Circle"
+    SearchTextRequest:
+      type: object
+      required:
+        - textQuery
+      properties:
+        textQuery:
+          type: string
+        pageSize:
+          type: integer
+          format: int32
+        locationBias:
+          $ref: "#/components/schemas/LocationBias"
+    SearchTextResponse:
+      type: object
+      properties:
+        places:
+          type: array
+          items:
+            $ref: "#/components/schemas/Place"
+    AddressComponent:
+      type: object
+      properties:
+        longText:
+          type: string
+        shortText:
+          type: string
+        types:
+          type: array
+          items:
+            type: string
+        languageCode:
+          type: string
+    Place:
+      type: object
+      properties:
+        name:
+          type: string
+        id:
+          type: string
+        displayName:
+          $ref: "#/components/schemas/LocalizedText"
+        primaryType:
+          type: string
+        types:
+          type: array
+          items:
+            type: string
+        formattedAddress:
+          type: string
+        addressComponents:
+          type: array
+          items:
+            $ref: "#/components/schemas/AddressComponent"
+        location:
+          $ref: "#/components/schemas/LatLng"
+        googleMapsUri:
+          type: string
+        websiteUri:
+          type: string
+        businessStatus:
+          type: string

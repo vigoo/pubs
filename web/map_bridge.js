@@ -11,10 +11,12 @@
   let styleReady = false;
   let dirtyData = false;
   let dirtySelection = false;
+  let dirtyPickedCoord = false;
   let currentStyle = "dark";
   let currentMode = "browse";
   let lastGeoJson = { type: "FeatureCollection", features: [] };
   let lastSelectedId = "";
+  let pickedCoord = null;
   let onSelectCb = null;
   let onErrorCb = null;
   let onPickCoordCb = null;
@@ -126,6 +128,25 @@
     };
   }
 
+  function pickedCoordCollection() {
+    if (!pickedCoord || !Number.isFinite(pickedCoord.lng) || !Number.isFinite(pickedCoord.lat)) {
+      return { type: "FeatureCollection", features: [] };
+    }
+    return {
+      type: "FeatureCollection",
+      features: [
+        {
+          type: "Feature",
+          geometry: {
+            type: "Point",
+            coordinates: [pickedCoord.lng, pickedCoord.lat],
+          },
+          properties: {},
+        },
+      ],
+    };
+  }
+
   function clearHover() {
     hoveredFeatureId = null;
     if (hoverPopup) {
@@ -158,6 +179,15 @@
       });
     } else {
       map.getSource("selected-place").setData(selectedFeatureCollection());
+    }
+
+    if (!map.getSource("picked-coord")) {
+      map.addSource("picked-coord", {
+        type: "geojson",
+        data: pickedCoordCollection(),
+      });
+    } else {
+      map.getSource("picked-coord").setData(pickedCoordCollection());
     }
 
     if (!map.getLayer("clusters")) {
@@ -263,6 +293,33 @@
       });
     }
 
+    if (!map.getLayer("picked-coord-halo")) {
+      map.addLayer({
+        id: "picked-coord-halo",
+        type: "circle",
+        source: "picked-coord",
+        paint: {
+          "circle-color": "#38bdf8",
+          "circle-radius": 18,
+          "circle-opacity": 0.3,
+        },
+      });
+    }
+
+    if (!map.getLayer("picked-coord-point")) {
+      map.addLayer({
+        id: "picked-coord-point",
+        type: "circle",
+        source: "picked-coord",
+        paint: {
+          "circle-color": "#38bdf8",
+          "circle-radius": 8,
+          "circle-stroke-width": 3,
+          "circle-stroke-color": "#ffffff",
+        },
+      });
+    }
+
     return true;
   }
 
@@ -271,11 +328,14 @@
       map &&
       !!map.getSource("places") &&
       !!map.getSource("selected-place") &&
+      !!map.getSource("picked-coord") &&
       !!map.getLayer("clusters") &&
       !!map.getLayer("cluster-count") &&
       !!map.getLayer("unclustered-points") &&
       !!map.getLayer("selected-halo") &&
-      !!map.getLayer("selected-point")
+      !!map.getLayer("selected-point") &&
+      !!map.getLayer("picked-coord-halo") &&
+      !!map.getLayer("picked-coord-point")
     );
   }
 
@@ -420,13 +480,6 @@
     }
   }
 
-  function cssEscapeAttr(val) {
-    if (typeof CSS !== "undefined" && typeof CSS.escape === "function") {
-      return CSS.escape(val);
-    }
-    return String(val).replace(/["\\]/g, "\\$&");
-  }
-
   window.__pubsMap = {
     init(opts) {
       if (typeof opts === "function") {
@@ -495,6 +548,7 @@
               styleReady = true;
               dirtyData = false;
               dirtySelection = false;
+              dirtyPickedCoord = false;
             }
           } else {
             styleReady = true;
@@ -506,6 +560,10 @@
             } else if (dirtySelection) {
               map.getSource("selected-place").setData(selectedFeatureCollection());
               dirtySelection = false;
+            }
+            if (dirtyPickedCoord && map.getSource("picked-coord")) {
+              map.getSource("picked-coord").setData(pickedCoordCollection());
+              dirtyPickedCoord = false;
             }
           }
         } catch (_err) {
@@ -626,30 +684,44 @@
     setMode(mode) {
       currentMode = mode === "pick_coord" ? "pick_coord" : "browse";
       clearHover();
+      if (document && document.body) {
+        document.body.classList.toggle("pick-coord-mode", currentMode === "pick_coord");
+      }
       if (map) {
         map.getCanvas().style.cursor = currentMode === "pick_coord" ? "crosshair" : "";
       }
     },
 
-    scrollSidebarToPlace(placeId) {
-      if (!placeId) return;
-      const sel = `[data-place-id="${cssEscapeAttr(placeId)}"]`;
-      const el = document.querySelector(sel);
-      if (el && typeof el.scrollIntoView === "function") {
-        el.scrollIntoView({
-          block: "nearest",
-          behavior: prefersReducedMotion() ? "auto" : "smooth",
-        });
+    setPickedCoord(lng, lat) {
+      pickedCoord = { lng, lat };
+      dirtyPickedCoord = true;
+      if (map && styleReady && map.getSource("picked-coord")) {
+        map.getSource("picked-coord").setData(pickedCoordCollection());
+        dirtyPickedCoord = false;
+      }
+    },
+
+    clearPickedCoord() {
+      pickedCoord = null;
+      dirtyPickedCoord = true;
+      if (map && styleReady && map.getSource("picked-coord")) {
+        map.getSource("picked-coord").setData(pickedCoordCollection());
+        dirtyPickedCoord = false;
       }
     },
 
     destroy() {
       clearHover();
+      if (document && document.body) {
+        document.body.classList.remove("pick-coord-mode");
+      }
       if (map) {
         map.remove();
         map = null;
       }
       styleReady = false;
+      dirtyPickedCoord = false;
+      pickedCoord = null;
       onSelectCb = null;
       onErrorCb = null;
       onPickCoordCb = null;

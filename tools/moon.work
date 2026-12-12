@@ -1,4 +1,5 @@
 members = [
-  "./google_places_client",
+  "../clients/google_places_client",
+  "../clients/pubs_api_client",
   "./ingest",
 ]

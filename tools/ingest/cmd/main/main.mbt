@@ -204,12 +204,61 @@ fn build_cli() -> @argparse.Command {
       ),
     ],
   )
+  let push_cmd = @argparse.Command(
+    "push",
+    about="Push classified venues from local database.json into a Golem Hops & Amps backend",
+    options=[
+      @argparse.OptionArg(
+        "db",
+        long="db",
+        default_values=["../../data/database.json"],
+        about="Path to database.json",
+      ),
+      @argparse.OptionArg(
+        "url",
+        long="url",
+        default_values=["http://pubs.localhost:9006"],
+        about="Base URL of the Golem Hops & Amps server",
+      ),
+      @argparse.OptionArg(
+        "batch-size",
+        long="batch-size",
+        default_values=["50"],
+        about="Number of venues per /api/import/catalog batch (1-200)",
+      ),
+      @argparse.OptionArg(
+        "test-auth-email",
+        long="test-auth-email",
+        default_values=[""],
+        about="Local dev X-Test-Auth email (e.g. editor@local.test)",
+      ),
+      @argparse.OptionArg(
+        "cookie",
+        long="cookie",
+        default_values=[""],
+        env="PUBS_AUTH_COOKIE",
+        about="Session Cookie header for authenticated remote deployments",
+      ),
+    ],
+    flags=[
+      @argparse.FlagArg(
+        "include-other",
+        long="include-other",
+        about="Also push unclassified 'other' Timeline places",
+      ),
+      @argparse.FlagArg(
+        "dry-run",
+        long="dry-run",
+        about="Parse and count batches without sending HTTP requests",
+      ),
+    ],
+  )
   @argparse.Command(
     "pubs-ingest",
     about="Deterministic ingestion and merging tool for personal craft beer & rock club catalog",
     version="0.1.0",
     subcommand_required=true,
-    subcommands=[build_cmd, resolve_cmd, stats_cmd, export_web_cmd],
+    subcommands=[build_cmd, resolve_cmd, stats_cmd, export_web_cmd, push_cmd],
   )
 }
 
@@ -501,6 +550,7 @@ async fn main {
           Some(("resolve-places", sub)) => run_resolve(sub)
           Some(("stats", sub)) => run_stats(sub)
           Some(("export-web", sub)) => run_export_web(sub)
+          Some(("push", sub)) => run_push(sub)
           _ => println(cmd.render_help())
         }
       } catch {

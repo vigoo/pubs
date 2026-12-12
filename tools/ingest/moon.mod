@@ -8,6 +8,7 @@ description = "Deterministic ingestion and merging tooling for personal craft be
 
 import {
   "vigoo/google_places_client@0.1.0",
+  "vigoo/pubs_api_client@0.1.0",
   "vigoo/openapi_client_runtime@0.1.0",
 }
 

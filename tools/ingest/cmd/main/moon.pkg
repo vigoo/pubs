@@ -7,6 +7,8 @@ import {
   "moonbitlang/core/string",
   "vigoo/openapi_client_runtime" @runtime,
   "vigoo/openapi_client_runtime/transport/core_async",
+  "vigoo/pubs_api_client" @pubs_api,
+  "vigoo/pubs_api_client/model" @pubs_model,
   "vigoo/pubs_ingest/exposure",
   "vigoo/pubs_ingest/merge",
   "vigoo/pubs_ingest/model",

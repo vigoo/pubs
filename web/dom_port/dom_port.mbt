@@ -46,8 +46,8 @@ extern "js" fn ffi_set_body_detail_open(open : Bool) -> Unit =
   #|}
 
 ///|
-/// Attach a global `Escape` listener that ignores IME composition and form inputs
-/// (`<input>`, `<textarea>`, `<select>`, `contentEditable`), returning a teardown function.
+/// Attach a global `Escape` listener that ignores IME composition and the sidebar
+/// search input, while allowing Escape inside modal dialogs and the detail panel.
 extern "js" fn ffi_on_escape_key(cb : () -> Unit) -> () -> Unit =
   #|(cb) => {
   #|  const handler = (ev) => {
@@ -55,8 +55,14 @@ extern "js" fn ffi_on_escape_key(cb : () -> Unit) -> () -> Unit =
   #|    const active = document.activeElement;
   #|    if (active) {
   #|      const tag = (active.tagName || "").toUpperCase();
-  #|      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || active.isContentEditable) {
-  #|        return;
+  #|      // Never hijack Escape while dismissing a native <select> dropdown.
+  #|      if (tag === "SELECT") return;
+  #|      const insideOverlay = typeof active.closest === "function" &&
+  #|        !!active.closest('[role="dialog"], #detail-panel');
+  #|      if (!insideOverlay) {
+  #|        if (tag === "INPUT" || tag === "TEXTAREA" || active.isContentEditable) {
+  #|          return;
+  #|        }
   #|      }
   #|    }
   #|    cb();
@@ -86,6 +92,200 @@ pub fn set_body_detail_open(open : Bool) -> Unit {
 }
 
 ///|
+extern "js" fn ffi_is_localhost() -> Bool =
+  #|() => {
+  #|  try {
+  #|    const h = (window.location && window.location.hostname || "").toLowerCase();
+  #|    return h === "localhost" || h.endsWith(".localhost");
+  #|  } catch (_) {
+  #|    return false;
+  #|  }
+  #|}
+
+///|
+extern "js" fn ffi_set_local_test_auth(enabled : Bool) -> Unit =
+  #|(enabled) => {
+  #|  try {
+  #|    const h = (window.location && window.location.hostname || "").toLowerCase();
+  #|    if (h !== "localhost" && !h.endsWith(".localhost")) return;
+  #|    if (enabled) {
+  #|      window.sessionStorage.setItem(
+  #|        "pubs_local_test_auth",
+  #|        JSON.stringify({
+  #|          sub: "local-dev-editor",
+  #|          email: "editor@local.test",
+  #|          email_verified: true,
+  #|          name: "Local Editor",
+  #|        })
+  #|      );
+  #|    } else {
+  #|      window.sessionStorage.removeItem("pubs_local_test_auth");
+  #|    }
+  #|  } catch (_) {}
+  #|}
+
+///|
+extern "js" fn ffi_navigate_same_origin(path : String) -> Unit =
+  #|(path) => {
+  #|  try {
+  #|    if (typeof path !== "string") return;
+  #|    const u = new URL(path, window.location.origin);
+  #|    if (u.origin === window.location.origin) {
+  #|      window.location.assign(u.href);
+  #|    }
+  #|  } catch (_) {}
+  #|}
+
+///|
+extern "js" fn ffi_focus_modal_dialog() -> Unit =
+  #|() => {
+  #|  const el = document.getElementById("active-modal-dialog");
+  #|  if (el && typeof el.focus === "function") {
+  #|    el.focus({ preventScroll: true });
+  #|  }
+  #|}
+
+///|
+extern "js" fn ffi_clear_file_input(element_id : String) -> Unit =
+  #|(elementId) => {
+  #|  const el = document.getElementById(elementId);
+  #|  if (el) {
+  #|    el.value = "";
+  #|  }
+  #|}
+
+///|
+extern "js" fn ffi_read_file_input(
+  element_id : String,
+  on_read : (String, String) -> Unit,
+  on_error : (String) -> Unit,
+) -> Unit =
+  #|(elementId, onRead, onError) => {
+  #|  const el = document.getElementById(elementId);
+  #|  if (!el || !el.files || el.files.length === 0) {
+  #|    onError("No file selected.");
+  #|    return;
+  #|  }
+  #|  const file = el.files[0];
+  #|  const maxBytes = 10 * 1024 * 1024;
+  #|  if (file.size > maxBytes) {
+  #|    onError("CSV file exceeds the 10 MiB upload limit.");
+  #|    return;
+  #|  }
+  #|  const reader = new FileReader();
+  #|  reader.onload = () => {
+  #|    onRead(file.name || "untappd.csv", typeof reader.result === "string" ? reader.result : "");
+  #|  };
+  #|  reader.onerror = () => {
+  #|    onError("Failed to read the selected CSV file.");
+  #|  };
+  #|  reader.readAsText(file, "utf-8");
+  #|}
+
+///|
+extern "js" fn ffi_read_json_file_input(
+  element_id : String,
+  on_read : (String, String) -> Unit,
+  on_error : (String) -> Unit,
+) -> Unit =
+  #|(elementId, onRead, onError) => {
+  #|  const el = document.getElementById(elementId);
+  #|  if (!el || !el.files || el.files.length === 0) {
+  #|    onError("No backup file selected.");
+  #|    return;
+  #|  }
+  #|  const file = el.files[0];
+  #|  const maxBytes = 25 * 1024 * 1024;
+  #|  if (file.size > maxBytes) {
+  #|    onError("Backup JSON file exceeds the 25 MiB upload limit.");
+  #|    return;
+  #|  }
+  #|  const reader = new FileReader();
+  #|  reader.onload = () => {
+  #|    onRead(file.name || "backup.json", typeof reader.result === "string" ? reader.result : "");
+  #|  };
+  #|  reader.onerror = () => {
+  #|    onError("Failed to read the selected backup JSON file.");
+  #|  };
+  #|  reader.readAsText(file, "utf-8");
+  #|}
+
+///|
+extern "js" fn ffi_download_json_file(
+  filename : String,
+  raw_json : String,
+) -> Unit =
+  #|(filename, rawJson) => {
+  #|  try {
+  #|    let pretty = rawJson;
+  #|    try {
+  #|      pretty = JSON.stringify(JSON.parse(rawJson), null, 2) + "\n";
+  #|    } catch (_) {}
+  #|    const blob = new Blob([pretty], { type: "application/json;charset=utf-8" });
+  #|    const url = URL.createObjectURL(blob);
+  #|    const a = document.createElement("a");
+  #|    a.href = url;
+  #|    a.download = filename || "hops-and-amps-backup.json";
+  #|    a.rel = "noopener";
+  #|    a.style.display = "none";
+  #|    document.body.appendChild(a);
+  #|    a.click();
+  #|    document.body.removeChild(a);
+  #|    setTimeout(() => {
+  #|      try { URL.revokeObjectURL(url); } catch (_) {}
+  #|    }, 1000);
+  #|  } catch (_) {}
+  #|}
+
+///|
 pub fn on_escape_key(cb : () -> Unit) -> () -> Unit {
   ffi_on_escape_key(cb)
+}
+
+///|
+pub fn is_localhost() -> Bool {
+  ffi_is_localhost()
+}
+
+///|
+pub fn set_local_test_auth(enabled : Bool) -> Unit {
+  ffi_set_local_test_auth(enabled)
+}
+
+///|
+pub fn navigate_same_origin(path : String) -> Unit {
+  ffi_navigate_same_origin(path)
+}
+
+///|
+pub fn read_file_input(
+  element_id : String,
+  on_read : (String, String) -> Unit,
+  on_error : (String) -> Unit,
+) -> Unit {
+  ffi_read_file_input(element_id, on_read, on_error)
+}
+
+///|
+pub fn read_json_file_input(
+  element_id : String,
+  on_read : (String, String) -> Unit,
+  on_error : (String) -> Unit,
+) -> Unit {
+  ffi_read_json_file_input(element_id, on_read, on_error)
+}
+
+///|
+pub fn download_json_file(filename : String, raw_json : String) -> Unit {
+  ffi_download_json_file(filename, raw_json)
+}
+
+///|
+pub fn focus_modal_dialog() -> Unit {
+  ffi_focus_modal_dialog()
+}
+
+///|
+pub fn clear_file_input(element_id : String) -> Unit {
+  ffi_clear_file_input(element_id)
 }

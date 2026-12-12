@@ -13,6 +13,8 @@ pub fn compute_catalog_view(Int32, CatalogSnapshot, FilterState, mode? : Workspa
 
 pub fn decode_catalog_json(String) -> Result[CatalogSnapshot, RepoError]
 
+pub fn format_coord(Double) -> String
+
 pub fn format_one_decimal(Double) -> String
 
 pub fn is_closed(Place) -> Bool
@@ -22,6 +24,8 @@ pub fn is_generic_town(Place) -> Bool
 pub fn is_valid_coords(Double, Double) -> Bool
 
 pub fn normalize_text(String) -> String
+
+pub fn parse_api_error_response(Int32, String) -> RepoError
 
 pub fn place_country(Place) -> String
 
@@ -34,6 +38,8 @@ pub fn places_to_geojson(Array[Place]) -> String
 pub fn safe_http_url(String) -> String?
 
 pub fn short_date(String) -> String
+
+pub fn strip_null_object_fields(@json.Json) -> @json.Json
 
 // Errors
 
@@ -110,13 +116,21 @@ pub(all) struct CreatePlaceInput {
   website : String?
   notes : String?
 }
+pub fn CreatePlaceInput::to_backend_json(Self) -> @json.Json
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct EnrichmentProposal {
   job_id : String
   summary : String
   patch : PlacePatch
+  google_place_id : String?
+  google_maps_uri : String?
+  google_primary_type : String?
+  google_types : Array[String]
+  has_changes : Bool
   sources_consulted : Array[String]
+  warnings : Array[String]
+  generated_at : String
 }
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
@@ -154,6 +168,15 @@ pub(all) struct GeoPoint {
   lng : Double
 }
 
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ImportReport {
+  imported : Int32
+  updated : Int32
+  merged_manually_edited : Int32
+  skipped_tombstoned : Int32
+  skipped_invalid : Int32
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum LoadState {
   Loading
@@ -177,20 +200,13 @@ pub(all) enum MapStyle {
 pub fn MapStyle::to_wire(Self) -> String
 
 #derive(Eq, @debug.Debug)
-pub(all) enum MutationState {
-  Idle
-  Saving
-  Enriching(String)
-  ProposalReady(EnrichmentProposal)
-  Error(RepoError)
-}
-
-#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) enum PatchField[T] {
   Keep
   Set(T)
   Clear
 }
+pub impl[T : @json.FromJson] @json.FromJson for PatchField[T]
+pub impl[T : @json.ToJson] @json.ToJson for PatchField[T]
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct Place {
@@ -222,6 +238,7 @@ pub(all) struct Place {
   photos : Array[String]
   flags : Array[String]
   notes : String?
+  manually_edited : Bool?
 }
 
 #derive(Eq, @debug.Debug)
@@ -234,6 +251,7 @@ pub(all) enum PlaceCategory {
 pub fn PlaceCategory::css_key(Self) -> String
 pub fn PlaceCategory::from_wire(String) -> Self
 pub fn PlaceCategory::label(Self) -> String
+pub fn PlaceCategory::to_backend_wire(Self) -> String
 pub fn PlaceCategory::to_wire(Self) -> String
 pub impl @json.FromJson for PlaceCategory
 pub impl @json.ToJson for PlaceCategory
@@ -252,6 +270,8 @@ pub(all) struct PlacePatch {
   flags : Array[String]?
   notes : PatchField[String]
 }
+pub fn PlacePatch::keep_all() -> Self
+pub fn PlacePatch::to_backend_json(Self) -> @json.Json
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PlaceSource {
@@ -264,6 +284,7 @@ pub(all) enum PlaceSource {
 }
 pub fn PlaceSource::from_wire(String) -> Self
 pub fn PlaceSource::label(Self) -> String
+pub fn PlaceSource::to_backend_wire(Self) -> String
 pub fn PlaceSource::to_wire(Self) -> String
 pub impl @json.FromJson for PlaceSource
 pub impl @json.ToJson for PlaceSource
@@ -273,31 +294,107 @@ pub(all) enum PlaceStatus {
   Inbox
   Included
   Ignored
+  Deleted
   Other(String)
 }
 pub fn PlaceStatus::from_wire(String) -> Self
+pub fn PlaceStatus::label(Self) -> String
+pub fn PlaceStatus::to_backend_wire(Self) -> String
 pub fn PlaceStatus::to_wire(Self) -> String
 pub impl @json.FromJson for PlaceStatus
 pub impl @json.ToJson for PlaceStatus
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct QuickAddDraft {
+  input : CreatePlaceInput
+  google_place_id : String?
+  google_maps_uri : String?
+  google_primary_type : String?
+  google_types : Array[String]
+  business_status : String?
+  summary : String
+  sources_consulted : Array[String]
+  warnings : Array[String]
+  confidence : String
+}
+pub fn QuickAddDraft::to_backend_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct QuickAddRequest {
+  query : String
+  city_hint : String?
+  country_hint : String?
+}
+pub fn QuickAddRequest::to_backend_json(Self) -> @json.Json
 
 #derive(Eq, @debug.Debug)
 pub(all) struct RepoCapabilities {
   can_create : Bool
   can_edit : Bool
+  can_delete : Bool
   can_triage : Bool
   can_enrich : Bool
+  can_sync : Bool
 }
+pub fn RepoCapabilities::editor() -> Self
+pub fn RepoCapabilities::from_session(SessionInfo) -> Self
 pub fn RepoCapabilities::read_only() -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum RepoError {
   Unauthorized
+  Forbidden(String)
+  Validation(String)
   Conflict(String)
-  NotFound
+  NotFound(String)
+  Upstream(String)
   Network(String)
   Decode(String)
 }
 pub fn RepoError::message(Self) -> String
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct SessionInfo {
+  authenticated : Bool
+  email : String?
+  name : String?
+  picture : String?
+  can_edit : Bool
+}
+pub fn SessionInfo::anonymous() -> Self
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct SyncScheduleRequest {
+  rss_url : String?
+  enabled : Bool
+  interval_secs : Int32
+}
+pub fn SyncScheduleRequest::to_backend_json(Self) -> @json.Json
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct SyncStatus {
+  rss_configured : Bool
+  rss_url_masked : String?
+  enabled : Bool
+  interval_secs : Int32
+  generation : Int32
+  consecutive_failures : Int32
+  last_sync_at : String?
+  last_sync_status : String
+  last_report : ImportReport?
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct TombstoneEntry {
+  pub_id : String
+  name : String
+  city : String?
+  country : String?
+  deleted_at : String
+  deleted_by : String
+  previous_status : PlaceStatus
+  identity_keys : Array[String]
+}
 
 pub(all) struct TownGroup {
   name : String

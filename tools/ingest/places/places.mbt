@@ -14,6 +14,44 @@ pub(all) struct ResolveStats {
 }
 
 ///|
+fn non_empty_trimmed(opt : String?) -> String? {
+  match opt {
+    Some(s) => {
+      let t = s.trim().to_owned()
+      if t.is_empty() { None } else { Some(t) }
+    }
+    None => None
+  }
+}
+
+///|
+fn truncate_err_body(s : String, max_len : Int) -> String {
+  let chars = s.trim().to_owned().to_array()
+  if chars.length() <= max_len {
+    return s.trim().to_owned()
+  }
+  let sb = StringBuilder()
+  for i = 0; i < max_len; i = i + 1 {
+    sb.write_char(chars[i])
+  }
+  sb.write_string("...")
+  sb.to_string()
+}
+
+///|
+fn format_places_error(err : @gplaces.ApiError) -> String {
+  match err {
+    @gplaces.ApiError::Api(status~, body~, ..) =>
+      "HTTP \{status}: \{truncate_err_body(body, 240)}"
+    @gplaces.ApiError::Transport(te) => "transport error: \{repr(te)}"
+    @gplaces.ApiError::Decode(status~, message~, ..) =>
+      "decode error (HTTP \{status}): \{message}"
+    @gplaces.ApiError::InvalidParam(name~, message~) =>
+      "invalid parameter '\{name}': \{message}"
+  }
+}
+
+///|
 fn extract_address_parts(
   components : Array[@gpmodel.AddressComponent],
 ) -> (String?, String?, String?) {
@@ -26,28 +64,30 @@ fn extract_address_parts(
   let mut country_code : String? = None
   for c in components {
     let types = c.types.unwrap_or([])
+    let long_text = non_empty_trimmed(c.long_text)
+    let short_text = non_empty_trimmed(c.short_text)
     for t in types {
       match t {
-        "locality" => if locality is None { locality = c.long_text }
-        "postal_town" => if postal_town is None { postal_town = c.long_text }
+        "locality" => if locality is None { locality = long_text }
+        "postal_town" => if postal_town is None { postal_town = long_text }
         "sublocality_level_1" =>
           if sublocality1 is None {
-            sublocality1 = c.long_text
+            sublocality1 = long_text
           }
         "administrative_area_level_2" =>
           if admin2 is None {
-            admin2 = c.long_text
+            admin2 = long_text
           }
         "administrative_area_level_1" =>
           if admin1 is None {
-            admin1 = c.long_text
+            admin1 = long_text
           }
         "country" => {
           if country is None {
-            country = c.long_text
+            country = long_text
           }
           if country_code is None {
-            country_code = c.short_text
+            country_code = short_text
           }
         }
         _ => ()
@@ -208,7 +248,7 @@ pub async fn[T : @runtime.Transport] resolve_places_into_cache(
   on_log? : (String) -> Unit,
 ) -> ResolveStats {
   let log = fn(msg : String) { if on_log is Some(f) { f(msg) } }
-  let client = @gplaces.PlacesClient::new(transport)
+  let client = @gplaces.GooglePlacesClient::new(transport)
   let seen_todo : Map[String, Bool] = Map([])
   let todo : Array[@model.TimelinePlace] = []
   for p in places {
@@ -342,7 +382,7 @@ pub async fn[T : @runtime.Transport] resolve_places_into_cache(
             failed += 1
             processed += 1
             log(
-              "  [\{processed}/\{target_count}] WARN \{p.place_id}: \{Repr(err)}",
+              "  [\{processed}/\{target_count}] WARN \{p.place_id}: \{format_places_error(err)}",
             )
           }
         }

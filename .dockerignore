@@ -1,0 +1,6 @@
+# Keep Docker build contexts minimal and ensure personal data exports
+# (Timeline.json, untappd-checkins.csv, data/) and build caches are NEVER sent to Docker.
+*
+!deploy/Dockerfile
+!deploy/golem-railway.toml
+!deploy/entrypoint.sh

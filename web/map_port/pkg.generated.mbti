@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub fn clear_picked_coord() -> Unit
+
 pub fn destroy_map() -> Unit
 
 pub fn fit_bounds(Double, Double, Double, Double, Bool) -> Unit
@@ -17,6 +19,8 @@ pub fn init_map(initial_style~ : @domain.MapStyle, on_select~ : (String) -> Unit
 pub fn reset_view(Bool) -> Unit
 
 pub fn set_mode(@domain.MapMode) -> Unit
+
+pub fn set_picked_coord(Double, Double) -> Unit
 
 pub fn set_selected(String) -> Unit
 

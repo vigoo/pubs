@@ -16,6 +16,12 @@ pub struct EmbeddedCatalogRepository {
 pub fn EmbeddedCatalogRepository::new() -> Self
 pub impl CatalogRepository for EmbeddedCatalogRepository
 
+pub struct GolemHttpRepository {
+  // private fields
+}
+pub fn GolemHttpRepository::new(base_url? : String) -> Self
+pub impl CatalogRepository for GolemHttpRepository
+
 pub struct InMemoryCatalogRepository {
   // private fields
 }
@@ -27,5 +33,21 @@ pub impl CatalogRepository for InMemoryCatalogRepository
 // Traits
 pub(open) trait CatalogRepository {
   fn capabilities(Self) -> @domain.RepoCapabilities
+  fn load_session(Self, (Result[@domain.SessionInfo, @domain.RepoError]) -> Unit) -> Unit
   fn load_catalog(Self, (Result[@domain.CatalogSnapshot, @domain.RepoError]) -> Unit) -> Unit
+  fn create_place(Self, @domain.CreatePlaceInput, (Result[@domain.Place, @domain.RepoError]) -> Unit) -> Unit
+  fn update_place(Self, String, @domain.PlacePatch, (Result[@domain.Place, @domain.RepoError]) -> Unit) -> Unit
+  fn delete_place(Self, String, (Result[@domain.TombstoneEntry, @domain.RepoError]) -> Unit) -> Unit
+  fn restore_place(Self, String, (Result[@domain.Place, @domain.RepoError]) -> Unit) -> Unit
+  fn load_tombstones(Self, (Result[Array[@domain.TombstoneEntry], @domain.RepoError]) -> Unit) -> Unit
+  fn enrich_place(Self, String, (Result[@domain.EnrichmentProposal, @domain.RepoError]) -> Unit) -> Unit
+  fn load_enrichment(Self, String, (Result[@domain.EnrichmentProposal?, @domain.RepoError]) -> Unit) -> Unit
+  fn apply_enrichment(Self, String, (Result[@domain.Place, @domain.RepoError]) -> Unit) -> Unit
+  fn discard_enrichment(Self, String, (Result[Unit, @domain.RepoError]) -> Unit) -> Unit
+  fn quick_add_preview(Self, @domain.QuickAddRequest, (Result[@domain.QuickAddDraft, @domain.RepoError]) -> Unit) -> Unit
+  fn quick_add_commit(Self, @domain.QuickAddDraft, (Result[@domain.Place, @domain.RepoError]) -> Unit) -> Unit
+  fn load_sync_status(Self, (Result[@domain.SyncStatus, @domain.RepoError]) -> Unit) -> Unit
+  fn sync_untappd_csv(Self, String, (Result[@domain.ImportReport, @domain.RepoError]) -> Unit) -> Unit
+  fn sync_untappd_rss(Self, String?, (Result[@domain.ImportReport, @domain.RepoError]) -> Unit) -> Unit
+  fn configure_sync_schedule(Self, @domain.SyncScheduleRequest, (Result[@domain.SyncStatus, @domain.RepoError]) -> Unit) -> Unit
 }

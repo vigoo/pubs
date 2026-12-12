@@ -1,0 +1,88 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "vigoo/openai_client/model"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct Annotation {
+  type_ : String?
+  url : String?
+  title : String?
+}
+pub fn Annotation::new(type_? : String, url? : String, title? : String) -> Self
+pub fn Annotation::to_json(Self) -> @json.Json
+pub impl @json.FromJson for Annotation
+pub impl @json.ToJson for Annotation
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct CreateResponseRequest {
+  model : String
+  instructions : String?
+  tools : Array[ResponseTool]?
+  input : String
+}
+pub fn CreateResponseRequest::new(model~ : String, input~ : String, instructions? : String, tools? : Array[ResponseTool]) -> Self
+pub fn CreateResponseRequest::to_json(Self) -> @json.Json
+pub impl @json.FromJson for CreateResponseRequest
+pub impl @json.ToJson for CreateResponseRequest
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct OpenAiError {
+  message : String?
+}
+pub fn OpenAiError::new(message? : String) -> Self
+pub fn OpenAiError::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OpenAiError
+pub impl @json.ToJson for OpenAiError
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct OutputContentPart {
+  type_ : String?
+  text : String?
+  annotations : Array[Annotation]?
+}
+pub fn OutputContentPart::new(type_? : String, text? : String, annotations? : Array[Annotation]) -> Self
+pub fn OutputContentPart::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OutputContentPart
+pub impl @json.ToJson for OutputContentPart
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct OutputItem {
+  type_ : String?
+  content : Array[OutputContentPart]?
+}
+pub fn OutputItem::new(type_? : String, content? : Array[OutputContentPart]) -> Self
+pub fn OutputItem::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OutputItem
+pub impl @json.ToJson for OutputItem
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct ResponseObject {
+  output_text : String?
+  output : Array[OutputItem]?
+  error : OpenAiError?
+}
+pub fn ResponseObject::new(output_text? : String, output? : Array[OutputItem], error? : OpenAiError) -> Self
+pub fn ResponseObject::to_json(Self) -> @json.Json
+pub impl @json.FromJson for ResponseObject
+pub impl @json.ToJson for ResponseObject
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct ResponseTool {
+  type_ : String
+}
+pub fn ResponseTool::to_json(Self) -> @json.Json
+pub impl @json.FromJson for ResponseTool
+pub impl @json.ToJson for ResponseTool
+
+// Type aliases
+
+// Traits

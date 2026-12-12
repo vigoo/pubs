@@ -1,0 +1,127 @@
+openapi: 3.1.0
+info:
+  title: Google Gemini API - GenerateContent Grounded Search Subset
+  version: 1.0.0
+servers:
+  - url: https://generativelanguage.googleapis.com
+paths:
+  /v1beta/models/{model}:generateContent:
+    post:
+      operationId: generateContent
+      summary: Generate grounded content with Google Search
+      parameters:
+        - name: model
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: x-goog-api-key
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GenerateContentRequest"
+      responses:
+        "200":
+          description: Generated content response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenerateContentResponse"
+components:
+  schemas:
+    Part:
+      type: object
+      properties:
+        text:
+          type: string
+        thought:
+          type: boolean
+    Content:
+      type: object
+      properties:
+        role:
+          type: string
+        parts:
+          type: array
+          items:
+            $ref: "#/components/schemas/Part"
+    GoogleSearchTool:
+      type: object
+      properties: {}
+    Tool:
+      type: object
+      properties:
+        google_search:
+          $ref: "#/components/schemas/GoogleSearchTool"
+    GenerationConfig:
+      type: object
+      properties:
+        temperature:
+          type: number
+          format: double
+    GenerateContentRequest:
+      type: object
+      required:
+        - contents
+      properties:
+        systemInstruction:
+          $ref: "#/components/schemas/Content"
+        contents:
+          type: array
+          items:
+            $ref: "#/components/schemas/Content"
+        tools:
+          type: array
+          items:
+            $ref: "#/components/schemas/Tool"
+        generationConfig:
+          $ref: "#/components/schemas/GenerationConfig"
+    GroundingWeb:
+      type: object
+      properties:
+        uri:
+          type: string
+        title:
+          type: string
+    GroundingChunk:
+      type: object
+      properties:
+        web:
+          $ref: "#/components/schemas/GroundingWeb"
+    GroundingMetadata:
+      type: object
+      properties:
+        groundingChunks:
+          type: array
+          items:
+            $ref: "#/components/schemas/GroundingChunk"
+    Candidate:
+      type: object
+      properties:
+        content:
+          $ref: "#/components/schemas/Content"
+        groundingMetadata:
+          $ref: "#/components/schemas/GroundingMetadata"
+    ApiErrorBody:
+      type: object
+      properties:
+        code:
+          type: integer
+          format: int32
+        message:
+          type: string
+    GenerateContentResponse:
+      type: object
+      properties:
+        candidates:
+          type: array
+          items:
+            $ref: "#/components/schemas/Candidate"
+        error:
+          $ref: "#/components/schemas/ApiErrorBody"

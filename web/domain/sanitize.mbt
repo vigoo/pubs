@@ -60,6 +60,31 @@ pub fn format_one_decimal(v : Double) -> String {
 }
 
 ///|
+/// Format a finite `Double` to 6 decimal places safely for coordinate form inputs.
+pub fn format_coord(v : Double) -> String {
+  if v.is_nan() || v.is_inf() || v.abs() > 180.0 {
+    return ""
+  }
+  let neg = v < 0.0
+  let abs_v = v.abs()
+  let scaled = (abs_v * 1000000.0 + 0.5).to_int64()
+  let whole = scaled / 1000000L
+  let frac = scaled % 1000000L
+  let frac_raw = frac.to_string()
+  let sb = StringBuilder()
+  if neg && scaled > 0L {
+    sb.write_char('-')
+  }
+  sb.write_string(whole.to_string())
+  sb.write_char('.')
+  for _ in frac_raw.length()..<6 {
+    sb.write_char('0')
+  }
+  sb.write_string(frac_raw)
+  sb.to_string()
+}
+
+///|
 /// Extract a safe `YYYY-MM-DD` date prefix if the input starts with an ISO date,
 /// otherwise return the trimmed string untouched.
 pub fn short_date(raw : String) -> String {

@@ -7,7 +7,7 @@ pub(all) struct GeoPoint {
 }
 
 ///|
-/// High-level workspace mode (extensible for TriageInbox and AddPlace workflows).
+/// High-level workspace mode (Browse curated/active places vs TriageInbox).
 #derive(Debug, Eq)
 pub(all) enum WorkspaceMode {
   Browse
@@ -15,7 +15,7 @@ pub(all) enum WorkspaceMode {
 }
 
 ///|
-/// Map interaction mode (extensible for picking coordinates when adding/editing a venue).
+/// Map interaction mode (Browse pins vs PickCoord when editing/adding a venue).
 #derive(Debug, Eq)
 pub(all) enum MapMode {
   Browse
@@ -31,7 +31,7 @@ pub fn MapMode::to_wire(self : MapMode) -> String {
 }
 
 ///|
-/// Typed venue category (forward-compatible with unknown backend variants).
+/// Typed venue category (compatible with both Golem PascalCase and legacy snake_case JSON).
 #derive(Debug, Eq)
 pub(all) enum PlaceCategory {
   CraftBeer
@@ -43,10 +43,22 @@ pub(all) enum PlaceCategory {
 ///|
 pub fn PlaceCategory::from_wire(s : String) -> PlaceCategory {
   match s.trim().to_lower() {
-    "craft_beer" => CraftBeer
-    "rock_club" => RockClub
-    "pub_bar" => PubBar
+    "craft_beer" | "craft-beer" | "craftbeer" => CraftBeer
+    "rock_club" | "rock-club" | "rockclub" => RockClub
+    "pub_bar" | "pub-bar" | "pubbar" => PubBar
+    "other" => Other("other")
     other => Other(other.to_owned())
+  }
+}
+
+///|
+/// Golem 1.6 HTTP JSON wire representation (PascalCase enum variants).
+pub fn PlaceCategory::to_backend_wire(self : PlaceCategory) -> String {
+  match self {
+    CraftBeer => "CraftBeer"
+    RockClub => "RockClub"
+    PubBar => "PubBar"
+    Other(_) => "Other"
   }
 }
 
@@ -82,7 +94,7 @@ pub fn PlaceCategory::label(self : PlaceCategory) -> String {
 
 ///|
 pub impl ToJson for PlaceCategory with fn to_json(self : PlaceCategory) -> Json {
-  Json::string(self.to_wire())
+  Json::string(self.to_backend_wire())
 }
 
 ///|
@@ -95,12 +107,13 @@ pub impl @json.FromJson for PlaceCategory with fn from_json(
 }
 
 ///|
-/// Triage/curation status of a catalog place (used by future inbox & editing workflows).
+/// Triage and lifecycle status of a catalog place.
 #derive(Debug, Eq)
 pub(all) enum PlaceStatus {
   Inbox
   Included
   Ignored
+  Deleted
   Other(String)
 }
 
@@ -110,7 +123,19 @@ pub fn PlaceStatus::from_wire(s : String) -> PlaceStatus {
     "inbox" => Inbox
     "included" => Included
     "ignored" => Ignored
+    "deleted" => Deleted
     other => Other(other.to_owned())
+  }
+}
+
+///|
+pub fn PlaceStatus::to_backend_wire(self : PlaceStatus) -> String {
+  match self {
+    Inbox => "Inbox"
+    Included => "Included"
+    Ignored => "Ignored"
+    Deleted => "Deleted"
+    Other(_) => "Inbox"
   }
 }
 
@@ -120,13 +145,25 @@ pub fn PlaceStatus::to_wire(self : PlaceStatus) -> String {
     Inbox => "inbox"
     Included => "included"
     Ignored => "ignored"
+    Deleted => "deleted"
+    Other(s) => s
+  }
+}
+
+///|
+pub fn PlaceStatus::label(self : PlaceStatus) -> String {
+  match self {
+    Inbox => "Inbox"
+    Included => "Curated"
+    Ignored => "Ignored"
+    Deleted => "Deleted"
     Other(s) => s
   }
 }
 
 ///|
 pub impl ToJson for PlaceStatus with fn to_json(self : PlaceStatus) -> Json {
-  Json::string(self.to_wire())
+  Json::string(self.to_backend_wire())
 }
 
 ///|
@@ -163,6 +200,18 @@ pub fn PlaceSource::from_wire(s : String) -> PlaceSource {
 }
 
 ///|
+pub fn PlaceSource::to_backend_wire(self : PlaceSource) -> String {
+  match self {
+    Timeline => "Timeline"
+    Untappd => "Untappd"
+    Exposure => "Exposure"
+    Manual => "Manual"
+    Agent => "Agent"
+    Other(s) => s
+  }
+}
+
+///|
 pub fn PlaceSource::to_wire(self : PlaceSource) -> String {
   match self {
     Timeline => "timeline"
@@ -188,7 +237,7 @@ pub fn PlaceSource::label(self : PlaceSource) -> String {
 
 ///|
 pub impl ToJson for PlaceSource with fn to_json(self : PlaceSource) -> Json {
-  Json::string(self.to_wire())
+  Json::string(self.to_backend_wire())
 }
 
 ///|
@@ -253,7 +302,7 @@ pub(all) struct ExposureMention {
 }
 
 ///|
-/// Primary place record shared between static catalog and future Golem backend API.
+/// Primary place record shared between static catalog and live Golem 1.6 backend API.
 #derive(Debug, Eq, ToJson, FromJson)
 pub(all) struct Place {
   id : String
@@ -284,11 +333,13 @@ pub(all) struct Place {
   photos : Array[String]
   flags : Array[String]
   notes : String?
+  manually_edited : Bool?
 }
 
 ///|
 /// Three-state patch field distinguishing "leave unchanged" from "explicitly clear to null".
-#derive(Debug, Eq, ToJson, FromJson)
+/// Uses Golem 1.6's HTTP JSON enum representation: `"Keep"`, `"Clear"`, or `{"Set": value}`.
+#derive(Debug, Eq)
 pub(all) enum PatchField[T] {
   Keep
   Set(T)
@@ -296,7 +347,37 @@ pub(all) enum PatchField[T] {
 }
 
 ///|
-/// Partial update DTO for future non-readonly `PATCH /places/:id` Golem backend calls.
+pub impl[T : ToJson] ToJson for PatchField[T] with fn to_json(
+  self : PatchField[T],
+) -> Json {
+  match self {
+    Keep => Json::string("Keep")
+    Clear => Json::string("Clear")
+    Set(v) => Json::object(Map([("Set", ToJson::to_json(v))]))
+  }
+}
+
+///|
+pub impl[T : @json.FromJson] @json.FromJson for PatchField[T] with fn from_json(
+  json : Json,
+  path : @json.DecodeContext,
+) -> PatchField[T] raise @json.JsonDecodeError {
+  match json {
+    String("Keep") => Keep
+    String("Clear") => Clear
+    Object(obj) =>
+      match obj.get("Set") {
+        Some(v) => Set(@json.from_json(v, path~))
+        None =>
+          raise @json.JsonDecodeError((path, "Expected 'Keep', 'Clear', or {'Set': ...}"))
+      }
+    _ =>
+      raise @json.JsonDecodeError((path, "Expected 'Keep', 'Clear', or {'Set': ...}"))
+  }
+}
+
+///|
+/// Partial update DTO for `PATCH /api/places/{id}` Golem backend calls.
 #derive(Debug, Eq, ToJson, FromJson)
 pub(all) struct PlacePatch {
   name : String?
@@ -313,7 +394,24 @@ pub(all) struct PlacePatch {
 }
 
 ///|
-/// Input DTO for future manual `POST /places` creation.
+pub fn PlacePatch::keep_all() -> PlacePatch {
+  {
+    name: None,
+    category: None,
+    status: None,
+    city: Keep,
+    country: Keep,
+    address: Keep,
+    location: Keep,
+    website: Keep,
+    business_status: Keep,
+    flags: None,
+    notes: Keep,
+  }
+}
+
+///|
+/// Input DTO for manual `POST /api/places` creation.
 #derive(Debug, Eq, ToJson, FromJson)
 pub(all) struct CreatePlaceInput {
   name : String
@@ -327,22 +425,173 @@ pub(all) struct CreatePlaceInput {
 }
 
 ///|
-/// Reviewable proposal returned by a future Golem agentic enrichment worker.
+/// Reviewable proposal returned by `POST /api/places/{id}/enrich` & `GET /api/places/{id}/enrichment`.
 #derive(Debug, Eq, ToJson, FromJson)
 pub(all) struct EnrichmentProposal {
   job_id : String
   summary : String
   patch : PlacePatch
+  google_place_id : String?
+  google_maps_uri : String?
+  google_primary_type : String?
+  google_types : Array[String]
+  has_changes : Bool
   sources_consulted : Array[String]
+  warnings : Array[String]
+  generated_at : String
 }
 
 ///|
-/// Typed repository error distinguishing auth expiry, version conflicts, and network failures.
+/// Quick-add resolution request for `POST /api/places/quick-add/preview`.
+#derive(Debug, Eq, ToJson, FromJson)
+pub(all) struct QuickAddRequest {
+  query : String
+  city_hint : String?
+  country_hint : String?
+}
+
+///|
+/// Pre-filled venue draft returned by `POST /api/places/quick-add/preview`.
+#derive(Debug, Eq, ToJson, FromJson)
+pub(all) struct QuickAddDraft {
+  input : CreatePlaceInput
+  google_place_id : String?
+  google_maps_uri : String?
+  google_primary_type : String?
+  google_types : Array[String]
+  business_status : String?
+  summary : String
+  sources_consulted : Array[String]
+  warnings : Array[String]
+  confidence : String
+}
+
+///|
+/// Deletion tombstone returned by `DELETE /api/places/{id}` & `GET /api/tombstones`.
+#derive(Debug, Eq, ToJson, FromJson)
+pub(all) struct TombstoneEntry {
+  pub_id : String
+  name : String
+  city : String?
+  country : String?
+  deleted_at : String
+  deleted_by : String
+  previous_status : PlaceStatus
+  identity_keys : Array[String]
+}
+
+///|
+/// Authenticated caller session returned by `GET /api/auth/me`.
+#derive(Debug, Eq, ToJson, FromJson)
+pub(all) struct SessionInfo {
+  authenticated : Bool
+  email : String?
+  name : String?
+  picture : String?
+  can_edit : Bool
+}
+
+///|
+pub fn SessionInfo::anonymous() -> SessionInfo {
+  {
+    authenticated: false,
+    email: None,
+    name: None,
+    picture: None,
+    can_edit: false,
+  }
+}
+
+///|
+/// Summary report returned by Untappd CSV/RSS sync endpoints.
+#derive(Debug, Eq, ToJson, FromJson)
+pub(all) struct ImportReport {
+  imported : Int32
+  updated : Int32
+  merged_manually_edited : Int32
+  skipped_tombstoned : Int32
+  skipped_invalid : Int32
+}
+
+///|
+/// Observable status of `SyncAgent` returned by `GET /api/sync/status`.
+#derive(Debug, Eq, ToJson, FromJson)
+pub(all) struct SyncStatus {
+  rss_configured : Bool
+  rss_url_masked : String?
+  enabled : Bool
+  interval_secs : Int32
+  generation : Int32
+  consecutive_failures : Int32
+  last_sync_at : String?
+  last_sync_status : String
+  last_report : ImportReport?
+}
+
+///|
+/// Request payload for `POST /api/sync/schedule`.
+#derive(Debug, Eq, ToJson, FromJson)
+pub(all) struct SyncScheduleRequest {
+  rss_url : String?
+  enabled : Bool
+  interval_secs : Int32
+}
+
+///|
+/// Non-secret sync schedule settings persisted inside a `BackupSnapshot`.
+#derive(Debug, Eq, ToJson, FromJson)
+pub(all) struct BackupSyncConfig {
+  enabled : Bool
+  interval_secs : Int32
+  rss_url_masked : String?
+}
+
+///|
+/// Full catalog backup snapshot returned by `GET /api/admin/backup` and accepted by
+/// `POST /api/admin/backup/restore`.
+#derive(Debug, Eq, ToJson, FromJson)
+pub(all) struct BackupSnapshot {
+  format : String
+  schema_version : Int32
+  exported_at : String
+  exported_by : String
+  next_manual_seq : Int32
+  places : Array[Place]
+  tombstones : Array[TombstoneEntry]
+  deleted_places : Array[Place]
+  sync_config : BackupSyncConfig?
+}
+
+///|
+/// Restore mode for `POST /api/admin/backup/restore`.
+#derive(Debug, Eq)
+pub(all) enum RestoreMode {
+  ReplaceAll
+  Merge
+}
+
+///|
+/// Summary report returned by `POST /api/admin/backup/restore`.
+#derive(Debug, Eq, ToJson, FromJson)
+pub(all) struct RestoreReport {
+  places_restored : Int32
+  places_removed : Int32
+  tombstones_restored : Int32
+  sync_schedule_updated : Bool
+  background_hydration_queued : Bool
+  warnings : Array[String]
+}
+
+///|
+/// Typed repository error distinguishing auth expiry, RBAC, validation, conflicts, and network failures.
 #derive(Debug, Eq)
 pub(all) enum RepoError {
   Unauthorized
+  Forbidden(String)
+  Validation(String)
   Conflict(String)
-  NotFound
+  NotFound(String)
+  Upstream(String)
   Network(String)
   Decode(String)
 }
@@ -351,27 +600,134 @@ pub(all) enum RepoError {
 pub fn RepoError::message(self : RepoError) -> String {
   match self {
     Unauthorized => "Sign-in required to perform this action."
-    Conflict(msg) => "Conflict: \{msg}"
-    NotFound => "The requested place was not found."
+    Forbidden(msg) =>
+      if msg.trim().is_empty() {
+        "Your account does not have editor permissions."
+      } else {
+        msg
+      }
+    Validation(msg) => msg
+    Conflict(msg) => msg
+    NotFound(msg) =>
+      if msg.trim().is_empty() {
+        "The requested place was not found."
+      } else {
+        msg
+      }
+    Upstream(msg) => msg
     Network(msg) => "Network error: \{msg}"
-    Decode(msg) => "Catalog data error: \{msg}"
+    Decode(msg) => "Data error: \{msg}"
   }
 }
 
 ///|
-/// Feature capabilities advertised by the active `CatalogRepository`
-/// (readonly static bundle vs authenticated Golem 1.6.4 backend).
+/// Parse an HTTP status + Golem `ApiError` JSON body (`{"Validation": "..."}`, etc.) into `RepoError`.
+pub fn parse_api_error_response(status : Int32, raw_body : String) -> RepoError {
+  if status == 401 {
+    return Unauthorized
+  }
+  let trimmed = raw_body.trim().to_owned()
+  if !trimmed.is_empty() {
+    let parsed : Json? = try Some(@json.parse(trimmed)) catch { _ => None }
+    if parsed is Some(Object(obj)) {
+      if obj.get("Forbidden") is Some(String(m)) {
+        return Forbidden(m)
+      }
+      if obj.get("Validation") is Some(String(m)) {
+        return Validation(m)
+      }
+      if obj.get("Conflict") is Some(String(m)) {
+        return Conflict(m)
+      }
+      if obj.get("NotFound") is Some(String(m)) {
+        return NotFound(m)
+      }
+      if obj.get("Upstream") is Some(String(m)) {
+        return Upstream(m)
+      }
+      if obj.get("errors") is Some(Array(errs)) {
+        let msgs : Array[String] = []
+        for e in errs {
+          if e is String(s) && !s.trim().is_empty() {
+            msgs.push(s.trim().to_owned())
+          }
+        }
+        if !msgs.is_empty() {
+          return Validation(msgs.join("; "))
+        }
+      }
+      if obj.get("error") is Some(String(m)) {
+        return if status == 403 {
+          Forbidden(m)
+        } else {
+          Network("HTTP \{status}: \{m}")
+        }
+      }
+      if obj.get("message") is Some(String(m)) {
+        return if status == 403 {
+          Forbidden(m)
+        } else {
+          Network("HTTP \{status}: \{m}")
+        }
+      }
+    }
+  }
+  if status == 403 {
+    return Forbidden("Editor permissions required.")
+  }
+  if status == 404 {
+    return NotFound("The requested resource was not found.")
+  }
+  if trimmed.is_empty() {
+    Network("Server returned HTTP \{status}")
+  } else {
+    Network("HTTP \{status}: \{trimmed}")
+  }
+}
+
+///|
+/// Feature capabilities advertised by the active `CatalogRepository` + `SessionInfo`.
 #derive(Debug, Eq)
 pub(all) struct RepoCapabilities {
   can_create : Bool
   can_edit : Bool
+  can_delete : Bool
   can_triage : Bool
   can_enrich : Bool
+  can_sync : Bool
 }
 
 ///|
 pub fn RepoCapabilities::read_only() -> RepoCapabilities {
-  { can_create: false, can_edit: false, can_triage: false, can_enrich: false, }
+  {
+    can_create: false,
+    can_edit: false,
+    can_delete: false,
+    can_triage: false,
+    can_enrich: false,
+    can_sync: false,
+  }
+}
+
+///|
+pub fn RepoCapabilities::editor() -> RepoCapabilities {
+  {
+    can_create: true,
+    can_edit: true,
+    can_delete: true,
+    can_triage: true,
+    can_enrich: true,
+    can_sync: true,
+  }
+}
+
+///|
+pub fn RepoCapabilities::from_session(session : SessionInfo) -> RepoCapabilities {
+  if session.authenticated && session.can_edit {
+    RepoCapabilities::editor()
+  } else {
+    RepoCapabilities::read_only()
+  }
 }
 
 ///|
@@ -381,17 +737,6 @@ pub(all) enum LoadState {
   Loading
   Ready
   Failed(RepoError)
-}
-
-///|
-/// Per-place async write/enrichment lifecycle for future non-readonly mode.
-#derive(Debug, Eq)
-pub(all) enum MutationState {
-  Idle
-  Saving
-  Enriching(String)
-  ProposalReady(EnrichmentProposal)
-  Error(RepoError)
 }
 
 ///|
@@ -441,7 +786,6 @@ fn normalize_place_for_snapshot(p : Place) -> Place {
 ///|
 /// Revision-stamped catalog snapshot with O(1) `Eq`, O(1) ID lookup,
 /// deduplicated IDs, pre-sorted beer check-ins, and a precomputed search index.
-/// Revisions are allocated centrally so repository loads and optimistic local edits never collide.
 #derive(Debug)
 pub struct CatalogSnapshot {
   rev : Int32
@@ -501,8 +845,7 @@ pub fn CatalogSnapshot::get(self : CatalogSnapshot, id : String) -> Place? {
 }
 
 ///|
-/// Incrementally insert or update a single place (for optimistic edits / backend mutations)
-/// without re-normalizing or re-indexing untouched places.
+/// Incrementally insert or update a single place without re-normalizing untouched places.
 pub fn CatalogSnapshot::upsert_place(
   self : CatalogSnapshot,
   raw : Place,
@@ -562,13 +905,94 @@ pub fn CatalogSnapshot::remove_place(
 }
 
 ///|
+/// Recursively strip `null`-valued keys from JSON objects before decoding with
+/// MoonBit RC1's `#derive(FromJson)`, which treats omitted keys as `None` but
+/// rejects explicit `null` values on `T?` struct fields.
+pub fn strip_null_object_fields(j : Json) -> Json {
+  match j {
+    Object(map) => {
+      let out : Map[String, Json] = Map([])
+      for k, v in map {
+        if !(v is Null) {
+          out[k] = strip_null_object_fields(v)
+        }
+      }
+      Json::object(out)
+    }
+    Array(arr) => Json::array(arr.map(strip_null_object_fields))
+    other => other
+  }
+}
+
+///|
 /// Decode a JSON array of `Place` records into a `CatalogSnapshot`.
 pub fn decode_catalog_json(raw : String) -> Result[CatalogSnapshot, RepoError] {
   let parsed = @json.parse(raw) catch {
     err => return Err(Decode("Failed to parse catalog JSON: \{err}"))
   }
-  let places : Array[Place] = @json.from_json(parsed) catch {
+  let normalized = strip_null_object_fields(parsed)
+  let places : Array[Place] = @json.from_json(normalized) catch {
     err => return Err(Decode("Failed to decode catalog JSON: \{err}"))
   }
   Ok(CatalogSnapshot::from_places(places))
+}
+
+///|
+/// Decode and validate a user-uploaded backup JSON file into a `BackupSnapshot`.
+pub fn decode_backup_json(raw : String) -> Result[BackupSnapshot, RepoError] {
+  let trimmed = raw.trim().to_owned()
+  if trimmed.is_empty() {
+    return Err(Validation("Backup file is empty."))
+  }
+  let parsed = @json.parse(trimmed) catch {
+    err => return Err(Validation("Invalid JSON file: \{err}"))
+  }
+  let normalized = strip_null_object_fields(parsed)
+  let snap : BackupSnapshot = @json.from_json(normalized) catch {
+    err =>
+      return Err(
+        Validation("JSON does not match the Hops & Amps backup schema: \{err}"),
+      )
+  }
+  if snap.format != "hops-and-amps-backup" {
+    return Err(
+      Validation(
+        "Unsupported backup format '\{snap.format}' (expected 'hops-and-amps-backup').",
+      ),
+    )
+  }
+  if snap.schema_version != 1 {
+    return Err(
+      Validation(
+        "Unsupported backup schema_version \{snap.schema_version} (expected 1).",
+      ),
+    )
+  }
+  Ok(snap)
+}
+
+///|
+/// Build a filesystem-safe `.json` filename from an ISO-8601 `exported_at` timestamp.
+pub fn backup_download_filename(exported_at : String) -> String {
+  let date_part = if exported_at.length() >= 10 {
+    let buf = StringBuilder()
+    let mut n = 0
+    for c in exported_at {
+      if n >= 10 {
+        break
+      }
+      if (c >= '0' && c <= '9') || c == '-' {
+        buf.write_char(c)
+      }
+      n += 1
+    }
+    buf.to_string()
+  } else {
+    ""
+  }
+  if date_part.is_empty() {
+    "hops-and-amps-backup.json"
+  } else {
+    "hops-and-amps-backup-\{date_part}.json"
+  }
 }

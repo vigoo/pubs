@@ -41,6 +41,7 @@ fn make_place(
     photos: [],
     flags: [],
     notes,
+    manually_edited: None,
   }
 }
 
@@ -228,4 +229,124 @@ test "compute_bounds and places_to_geojson handle empty, invalid, and >180 degre
 test "decode_catalog_json rejects malformed JSON cleanly" {
   assert_true(@domain.decode_catalog_json("{not valid") is Err(Decode(_)))
   assert_true(@domain.decode_catalog_json("[]") is Ok(_))
+}
+
+///|
+test "Golem wire JSON codecs round-trip PascalCase enums, snake_case legacy enums, and PatchField" {
+  assert_eq(@domain.PlaceCategory::from_wire("CraftBeer"), CraftBeer)
+  assert_eq(@domain.PlaceCategory::from_wire("craft_beer"), CraftBeer)
+  assert_eq(ToJson::to_json(@domain.PlaceCategory::RockClub).stringify(), "\"RockClub\"")
+  assert_eq(@domain.PlaceStatus::from_wire("Included"), Included)
+  assert_eq(@domain.PlaceStatus::from_wire("Deleted"), Deleted)
+  assert_eq(ToJson::to_json(@domain.PlaceStatus::Included).stringify(), "\"Included\"")
+  let keep : @domain.PatchField[String] = Keep
+  let clear : @domain.PatchField[String] = Clear
+  let set_v : @domain.PatchField[String] = Set("Livorno")
+  assert_eq(ToJson::to_json(keep).stringify(), "\"Keep\"")
+  assert_eq(ToJson::to_json(clear).stringify(), "\"Clear\"")
+  assert_eq(ToJson::to_json(set_v).stringify(), "{\"Set\":\"Livorno\"}")
+  let dec_set : @domain.PatchField[String] = @json.from_json(
+    @json.parse("{\"Set\":\"Pisa\"}"),
+  )
+  assert_eq(dec_set, Set("Pisa"))
+  let dec_keep : @domain.PatchField[String] = @json.from_json(
+    @json.parse("\"Keep\""),
+  )
+  assert_eq(dec_keep, Keep)
+}
+
+///|
+test "parse_api_error_response maps Golem ApiError JSON variants and HTTP codes" {
+  assert_eq(@domain.parse_api_error_response(401, ""), Unauthorized)
+  assert_eq(
+    @domain.parse_api_error_response(500, "{\"Forbidden\":\"Not allowlisted\"}"),
+    Forbidden("Not allowlisted"),
+  )
+  assert_eq(
+    @domain.parse_api_error_response(500, "{\"Validation\":\"Name required\"}"),
+    Validation("Name required"),
+  )
+  assert_eq(
+    @domain.parse_api_error_response(500, "{\"Conflict\":\"Duplicate place\"}"),
+    Conflict("Duplicate place"),
+  )
+  assert_eq(
+    @domain.parse_api_error_response(500, "{\"NotFound\":\"Missing\"}"),
+    NotFound("Missing"),
+  )
+  assert_eq(
+    @domain.parse_api_error_response(500, "{\"Upstream\":\"LLM timeout\"}"),
+    Upstream("LLM timeout"),
+  )
+}
+
+///|
+test "format_coord formats coordinates to 6 decimals safely" {
+  assert_eq(@domain.format_coord(43.5535), "43.553500")
+  assert_eq(@domain.format_coord(-4.225), "-4.225000")
+  assert_eq(@domain.format_coord(0.0), "0.000000")
+  assert_eq(@domain.format_coord(999.0), "")
+}
+
+///|
+test "strip_null_object_fields decodes Golem explicit-null JSON payloads for Place and SessionInfo" {
+  let sess_json = "{\"authenticated\":true,\"can_edit\":true,\"email\":\"editor@local.test\",\"name\":\"Local Editor\",\"picture\":null}"
+  let sess : @domain.SessionInfo = @json.from_json(
+    @domain.strip_null_object_fields(@json.parse(sess_json)),
+  )
+  assert_eq(sess.authenticated, true)
+  assert_eq(sess.can_edit, true)
+  assert_eq(sess.picture, None)
+  let place_json = "[{\"id\":\"p1\",\"status\":\"Inbox\",\"name\":\"Fans\",\"category\":\"RockClub\",\"relevance_score\":80,\"sources\":[\"Timeline\"],\"city\":\"Sofia\",\"country\":\"Bulgaria\",\"address\":null,\"location\":{\"lat\":42.69,\"lng\":23.32},\"google_place_id\":null,\"google_maps_uri\":null,\"google_primary_type\":null,\"google_types\":[],\"business_status\":null,\"website\":null,\"visit_count\":1,\"first_seen\":null,\"last_seen\":null,\"total_duration_minutes\":30.0,\"untappd_checkin_count\":0,\"untappd_unique_beers\":0,\"untappd_avg_rating\":null,\"untappd_beers\":[],\"exposure_mentions\":[],\"photos\":[],\"flags\":[],\"notes\":null,\"manually_edited\":false}]"
+  let snap = @domain.decode_catalog_json(place_json)
+  assert_true(snap is Ok(_))
+  if snap is Ok(s) {
+    assert_eq(s.places.length(), 1)
+    assert_eq(s.places[0].name, "Fans")
+    assert_eq(s.places[0].website, None)
+  }
+}
+
+///|
+test "parse_api_error_response maps Golem HTTP 400 ErrorsBody into Validation" {
+  assert_eq(
+    @domain.parse_api_error_response(
+      400,
+      "{\"code\":\"BadRequest\",\"errors\":[\"missing field name\",\"invalid category\"]}",
+    ),
+    Validation("missing field name; invalid category"),
+  )
+}
+
+///|
+test "decode_backup_json validates format, schema_version, and explicit nulls" {
+  let valid_json = "{\"format\":\"hops-and-amps-backup\",\"schema_version\":1,\"exported_at\":\"2026-12-12T13:20:22Z\",\"exported_by\":\"editor@local.test\",\"next_manual_seq\":4,\"places\":[{\"id\":\"p1\",\"status\":\"Included\",\"name\":\"Piano B\",\"category\":\"CraftBeer\",\"relevance_score\":90,\"sources\":[\"Manual\"],\"city\":\"Livorno\",\"country\":\"Italy\",\"address\":null,\"location\":{\"lat\":43.5535,\"lng\":10.3085},\"google_place_id\":null,\"google_maps_uri\":null,\"google_primary_type\":null,\"google_types\":[],\"business_status\":null,\"website\":null,\"visit_count\":0,\"first_seen\":null,\"last_seen\":null,\"total_duration_minutes\":0.0,\"untappd_checkin_count\":0,\"untappd_unique_beers\":0,\"untappd_avg_rating\":null,\"untappd_beers\":[],\"exposure_mentions\":[],\"photos\":[],\"flags\":[],\"notes\":null,\"manually_edited\":true}],\"tombstones\":[],\"deleted_places\":[],\"sync_config\":{\"enabled\":false,\"interval_secs\":3600,\"rss_url_masked\":null}}"
+  let ok = @domain.decode_backup_json(valid_json)
+  assert_true(ok is Ok(_))
+  if ok is Ok(snap) {
+    assert_eq(snap.places.length(), 1)
+    assert_eq(snap.places[0].name, "Piano B")
+    assert_eq(snap.next_manual_seq, 4)
+    assert_true(snap.sync_config is Some(_))
+  }
+  assert_true(@domain.decode_backup_json("   ") is Err(Validation(_)))
+  let wrong_fmt = valid_json.replace(
+    old="hops-and-amps-backup",
+    new="other-backup",
+  )
+  assert_true(@domain.decode_backup_json(wrong_fmt) is Err(Validation(_)))
+  let wrong_ver = valid_json.replace(
+    old="\"schema_version\":1",
+    new="\"schema_version\":99",
+  )
+  assert_true(@domain.decode_backup_json(wrong_ver) is Err(Validation(_)))
+}
+
+///|
+test "backup_download_filename sanitizes ISO timestamps safely" {
+  assert_eq(
+    @domain.backup_download_filename("2026-12-12T13:20:22Z"),
+    "hops-and-amps-backup-2026-12-12.json",
+  )
+  assert_eq(@domain.backup_download_filename(""), "hops-and-amps-backup.json")
 }

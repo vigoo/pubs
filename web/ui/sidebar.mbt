@@ -82,6 +82,92 @@ fn toggle_pill(
 }
 
 ///|
+fn view_auth_editor_bar(
+  s : @state.AppState,
+  emit : @cmd.Emit[@state.Msg],
+) -> @html.Html {
+  if s.session.authenticated && s.capabilities.can_edit {
+    let who = match s.session.name {
+      Some(n) if !n.trim().is_empty() => n
+      _ => s.session.email.unwrap_or("Editor")
+    }
+    let btns : Array[@html.Html] = [
+      @html.button(
+        type_="button",
+        class="editor-btn primary",
+        on_click=emit(OpenQuickAddModal),
+        "+ Add",
+      ),
+      @html.button(
+        type_="button",
+        class="editor-btn",
+        on_click=emit(OpenSyncModal),
+        "Sync",
+      ),
+      @html.button(
+        type_="button",
+        class="editor-btn",
+        on_click=emit(OpenTombstonesModal),
+        "Trash",
+      ),
+      @html.button(
+        type_="button",
+        class="editor-btn",
+        on_click=emit(OpenBackupModal),
+        "Backup",
+      ),
+    ]
+    if s.is_localhost {
+      btns.push(
+        @html.button(
+          type_="button",
+          class="editor-btn subtle",
+          title="Exit local dev editor mode",
+          on_click=emit(DevSignOutLocal),
+          "Exit",
+        ),
+      )
+    }
+    @html.div(class="editor-bar", [
+      @html.div(class="editor-identity", [
+        @html.span(class="editor-dot", attrs=@html.Attrs::build().aria_hidden("true"), ""),
+        @html.span(class="editor-name", who),
+      ]),
+      @html.div(class="editor-toolbar", btns),
+    ])
+  } else if s.session.authenticated {
+    let who = s.session.email.unwrap_or("Signed in")
+    @html.div(class="editor-bar", [
+      @html.span(class="editor-readonly", "\{who} · Read-only"),
+    ])
+  } else {
+    let auth_btns : Array[@html.Html] = [
+      @html.button(
+        type_="button",
+        class="editor-btn",
+        on_click=emit(StartLogin),
+        "Sign in",
+      ),
+    ]
+    if s.is_localhost {
+      auth_btns.push(
+        @html.button(
+          type_="button",
+          class="editor-btn primary",
+          title="Sign in as allowlisted local dev editor (localhost only)",
+          on_click=emit(DevSignInLocal),
+          "Dev Editor",
+        ),
+      )
+    }
+    @html.div(class="editor-bar", [
+      @html.span(class="editor-readonly", "Public Atlas"),
+      @html.div(class="editor-toolbar", auth_btns),
+    ])
+  }
+}
+
+///|
 fn view_place_row(
   p : @domain.Place,
   selected_id : String?,
@@ -263,8 +349,6 @@ pub fn view_sidebar(
   let groups = d.country_tree
   let f = s.filters
   let trimmed_q = f.query.trim()
-  // Cap auto-expand to prevent DOM explosion on 1-character queries;
-  // stop auto-expanding once the user explicitly scopes a country.
   let auto_expand = trimmed_q.length() >= 2 &&
     d.tree_places.length() <= 80 &&
     s.expanded_country is None
@@ -277,6 +361,31 @@ pub fn view_sidebar(
     let shown = pluralize(d.map_places.length(), "place", "places")
     let c_lbl = pluralize(d.visible_country_count, "country", "countries")
     "\{shown} shown · \{c_lbl}"
+  }
+  let toggle_pills : Array[@html.Html] = [
+    toggle_pill(f.only_untappd, "Untappd", ToggleUntappd, emit),
+    toggle_pill(f.only_blog, "Blog Story", ToggleBlog, emit),
+    toggle_pill(f.hide_closed, "Hide Closed", ToggleHideClosed, emit),
+    toggle_pill(
+      f.hide_generic_towns,
+      "Hide Towns",
+      ToggleHideGenericTowns,
+      emit,
+    ),
+  ]
+  if s.capabilities.can_triage {
+    let next_mode : @domain.WorkspaceMode = match s.mode {
+      Browse => TriageInbox
+      TriageInbox => Browse
+    }
+    toggle_pills.push(
+      toggle_pill(
+        s.mode == TriageInbox,
+        "Inbox Only",
+        SetWorkspaceMode(next_mode),
+        emit,
+      ),
+    )
   }
   let header_children : Array[@html.Html] = [
     @html.div(class="brand-row", [
@@ -310,6 +419,7 @@ pub fn view_sidebar(
         ),
       ]),
     ]),
+    view_auth_editor_bar(s, emit),
     @html.p(
       class="brand-sub",
       attrs=@html.Attrs::build().aria_live("polite"),
@@ -369,17 +479,7 @@ pub fn view_sidebar(
         emit,
       ),
     ]),
-    @html.div(class="filter-row", [
-      toggle_pill(f.only_untappd, "Untappd", ToggleUntappd, emit),
-      toggle_pill(f.only_blog, "Blog Story", ToggleBlog, emit),
-      toggle_pill(f.hide_closed, "Hide Closed", ToggleHideClosed, emit),
-      toggle_pill(
-        f.hide_generic_towns,
-        "Hide Towns",
-        ToggleHideGenericTowns,
-        emit,
-      ),
-    ]),
+    @html.div(class="filter-row", toggle_pills),
   ]
   let loc_bar : @html.Html = match (f.selected_country, f.selected_town) {
     (Some(cn), Some(tn)) =>
@@ -431,18 +531,23 @@ pub fn view_sidebar(
         }
       }
   }
-  let sidebar_cls = if s.mobile_sidebar_open {
+  let is_picking = s.is_picking_coord()
+  let sidebar_cls = if is_picking {
+    "sidebar mobile-collapsed picking-dimmed"
+  } else if s.mobile_sidebar_open {
     "sidebar"
   } else {
     "sidebar mobile-collapsed"
   }
-  @html.aside(
-    class=sidebar_cls,
-    attrs=@html.Attrs::build().aria_label("Places explorer and filters"),
-    [
-      @html.div(class="sidebar-header", header_children),
-      loc_bar,
-      @html.div(class="tree-scroll", list_body),
-    ],
+  let mut aside_attrs = @html.Attrs::build().aria_label(
+    "Places explorer and filters",
   )
+  if is_picking {
+    aside_attrs = aside_attrs.aria_hidden("true").inert(true)
+  }
+  @html.aside(class=sidebar_cls, attrs=aside_attrs, [
+    @html.div(class="sidebar-header", header_children),
+    loc_bar,
+    @html.div(class="tree-scroll", list_body),
+  ])
 }

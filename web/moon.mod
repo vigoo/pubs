@@ -8,6 +8,8 @@ description = "Modular MoonBit + Rabbita frontend for personal craft beer & rock
 
 import {
   "moonbit-community/rabbita@0.18.0",
+  "vigoo/openapi_client_runtime@0.1.0",
+  "vigoo/pubs_api_client@0.1.0",
 }
 
 preferred_target = "js"

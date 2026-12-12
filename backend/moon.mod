@@ -1,0 +1,24 @@
+name = "pubs_backend"
+
+version = "0.1.0"
+
+import {
+  "golemcloud/golem_sdk@0.5.1",
+  "vigoo/openapi_client_runtime@0.1.0",
+  "vigoo/google_places_client@0.1.0",
+  "vigoo/gemini_client@0.1.0",
+  "vigoo/openai_client@0.1.0",
+  "vigoo/anthropic_client@0.1.0",
+}
+
+readme = "README.md"
+
+repository = ""
+
+license = ""
+
+keywords = [ ]
+
+description = ""
+
+preferred_target = "wasm"

@@ -70,6 +70,22 @@ extern "js" fn ffi_map_set_mode(mode : String) -> Unit =
   #|}
 
 ///|
+extern "js" fn ffi_map_set_picked_coord(lng : Double, lat : Double) -> Unit =
+  #|(lng, lat) => {
+  #|  if (window.__pubsMap && window.__pubsMap.setPickedCoord) {
+  #|    window.__pubsMap.setPickedCoord(lng, lat);
+  #|  }
+  #|}
+
+///|
+extern "js" fn ffi_map_clear_picked_coord() -> Unit =
+  #|() => {
+  #|  if (window.__pubsMap && window.__pubsMap.clearPickedCoord) {
+  #|    window.__pubsMap.clearPickedCoord();
+  #|  }
+  #|}
+
+///|
 extern "js" fn ffi_map_destroy() -> Unit =
   #|() => {
   #|  if (window.__pubsMap && window.__pubsMap.destroy) window.__pubsMap.destroy();
@@ -130,6 +146,16 @@ pub fn set_style(style : @domain.MapStyle) -> Unit {
 ///|
 pub fn set_mode(mode : @domain.MapMode) -> Unit {
   ffi_map_set_mode(mode.to_wire())
+}
+
+///|
+pub fn set_picked_coord(lng : Double, lat : Double) -> Unit {
+  ffi_map_set_picked_coord(lng, lat)
+}
+
+///|
+pub fn clear_picked_coord() -> Unit {
+  ffi_map_clear_picked_coord()
 }
 
 ///|

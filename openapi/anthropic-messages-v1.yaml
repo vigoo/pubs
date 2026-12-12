@@ -1,0 +1,127 @@
+openapi: 3.1.0
+info:
+  title: Anthropic Messages API - Web Search Subset
+  version: 1.0.0
+servers:
+  - url: https://api.anthropic.com
+paths:
+  /v1/messages:
+    post:
+      operationId: createMessage
+      summary: Create a Claude message with web_search tool
+      parameters:
+        - name: x-api-key
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: anthropic-version
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateMessageRequest"
+      responses:
+        "200":
+          description: Created message response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+components:
+  schemas:
+    WebSearchTool:
+      type: object
+      required:
+        - type
+        - name
+      properties:
+        type:
+          type: string
+        name:
+          type: string
+        max_uses:
+          type: integer
+          format: int32
+    MessageParam:
+      type: object
+      required:
+        - role
+        - content
+      properties:
+        role:
+          type: string
+        content:
+          type: string
+    CreateMessageRequest:
+      type: object
+      required:
+        - model
+        - max_tokens
+        - messages
+      properties:
+        model:
+          type: string
+        max_tokens:
+          type: integer
+          format: int32
+        system:
+          type: string
+        tools:
+          type: array
+          items:
+            $ref: "#/components/schemas/WebSearchTool"
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/MessageParam"
+    Citation:
+      type: object
+      properties:
+        type:
+          type: string
+        url:
+          type: string
+        title:
+          type: string
+    WebSearchResultItem:
+      type: object
+      properties:
+        type:
+          type: string
+        url:
+          type: string
+        title:
+          type: string
+    ResponseContentBlock:
+      type: object
+      properties:
+        type:
+          type: string
+        text:
+          type: string
+        citations:
+          type: array
+          items:
+            $ref: "#/components/schemas/Citation"
+        content:
+          description: Array of WebSearchResultItem on success, or a web_search_tool_result_error object on tool error.
+    AnthropicError:
+      type: object
+      properties:
+        message:
+          type: string
+    MessageResponse:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/ResponseContentBlock"
+        error:
+          $ref: "#/components/schemas/AnthropicError"
