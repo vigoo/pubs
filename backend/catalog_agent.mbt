@@ -27,7 +27,7 @@ priv struct CatalogSnapshotV2 {
 }
 
 ///|
-/// Singleton HTTP + MCP Facade agent for the Hops & Amps catalog.
+/// Singleton HTTP + MCP Facade agent for the Pubs catalog.
 ///
 /// Maintains a materialized read-model of all active venues so public `GET` endpoints
 /// use `#derive.read_only` (bypassing invocation queues, preventing DoS agent creation,
@@ -388,7 +388,7 @@ pub fn CatalogAgent::get_catalog(self : Self) -> Array[Place] {
 ///|
 /// List all countries represented in the catalog with active pub and town counts.
 #derive.read_only
-#derive.prompt_hint("List countries in the Hops & Amps catalog with pub and town counts")
+#derive.prompt_hint("List countries in the Pubs catalog with pub and town counts")
 #derive.endpoint(get="/countries")
 pub fn CatalogAgent::list_countries(self : Self) -> Array[CountrySummary] {
   let names : Map[String, String] = Map([])
@@ -1771,7 +1771,10 @@ pub async fn CatalogAgent::import_scheduled_untappd_places(
 // ---------- Full JSON Backup & Restore (Editor-Only) ----------
 
 ///|
-const BACKUP_FORMAT_TAG : String = "hops-and-amps-backup"
+const BACKUP_FORMAT_TAG : String = "pubs-backup"
+
+///|
+const LEGACY_BACKUP_FORMAT_TAG : String = "hops-and-amps-backup"
 
 ///|
 const BACKUP_SCHEMA_VERSION : Int32 = 1
@@ -2115,7 +2118,8 @@ pub async fn CatalogAgent::restore_backup(
     Err(e) => return Err(e)
   }
   let backup = request.backup
-  if backup.format.trim().to_owned() != BACKUP_FORMAT_TAG {
+  let fmt = backup.format.trim().to_owned()
+  if fmt != BACKUP_FORMAT_TAG && fmt != LEGACY_BACKUP_FORMAT_TAG {
     return Err(
       Validation(
         "Unrecognized backup format '\{backup.format}'. Expected '\{BACKUP_FORMAT_TAG}'.",

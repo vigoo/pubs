@@ -389,11 +389,7 @@ pub fn view_sidebar(
   }
   let header_children : Array[@html.Html] = [
     @html.div(class="brand-row", [
-      @html.h1(class="brand-title", [
-        @html.span("Hops"),
-        @html.span(class="brand-accent", "&"),
-        @html.span("Amps"),
-      ]),
+      @html.h1(class="brand-title", "Pubs"),
       @html.div(class="brand-controls", [
         @html.div(
           class="style-switcher",

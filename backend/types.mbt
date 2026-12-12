@@ -381,7 +381,7 @@ pub(all) struct BackupSyncConfig {
 }
 
 ///|
-/// Full, versioned JSON backup of all durable Hops & Amps catalog state:
+/// Full, versioned JSON backup of all durable Pubs catalog state:
 /// active + ignored places, deletion tombstones, recoverable soft-deleted places,
 /// manual ID sequence, and non-secret sync schedule settings.
 #derive.golem_schema

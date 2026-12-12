@@ -225,7 +225,7 @@ extern "js" fn ffi_download_json_file(
   #|    const url = URL.createObjectURL(blob);
   #|    const a = document.createElement("a");
   #|    a.href = url;
-  #|    a.download = filename || "hops-and-amps-backup.json";
+  #|    a.download = filename || "pubs-backup.json";
   #|    a.rel = "noopener";
   #|    a.style.display = "none";
   #|    document.body.appendChild(a);

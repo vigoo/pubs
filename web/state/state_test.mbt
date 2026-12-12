@@ -297,7 +297,7 @@ test "Backup & Restore modal enforces editor gating, ReplaceAll confirmation, an
   let (s3, e3) = @state.update(s2, ExportBackupClicked)
   assert_eq(e3, [ExportBackup(1)])
   assert_true(s3.is_modal_busy())
-  let sample_backup_json = "{\"format\":\"hops-and-amps-backup\",\"schema_version\":1,\"exported_at\":\"2026-12-12T13:20:22Z\",\"exported_by\":\"editor@local.test\",\"next_manual_seq\":1,\"places\":[],\"tombstones\":[],\"deleted_places\":[],\"sync_config\":null}"
+  let sample_backup_json = "{\"format\":\"pubs-backup\",\"schema_version\":1,\"exported_at\":\"2026-12-12T13:20:22Z\",\"exported_by\":\"editor@local.test\",\"next_manual_seq\":1,\"places\":[],\"tombstones\":[],\"deleted_places\":[],\"sync_config\":null}"
   let snap = @domain.decode_backup_json(sample_backup_json).unwrap()
   let (s4, e4) = @state.update(
     s3,
@@ -306,7 +306,7 @@ test "Backup & Restore modal enforces editor gating, ReplaceAll confirmation, an
   assert_true(!s4.is_modal_busy())
   assert_eq(
     e4,
-    [DownloadJsonFile("hops-and-amps-backup-2026-12-12.json", sample_backup_json)],
+    [DownloadJsonFile("pubs-backup-2026-12-12.json", sample_backup_json)],
   )
   // Restore flow with per-read seq guard (M6) and ReplaceAll confirmation guard
   let (s4b, e4b) = @state.update(s4, BackupFileSelected)

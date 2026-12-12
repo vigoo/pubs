@@ -206,7 +206,7 @@ fn build_cli() -> @argparse.Command {
   )
   let push_cmd = @argparse.Command(
     "push",
-    about="Push classified venues from local database.json into a Golem Hops & Amps backend",
+    about="Push classified venues from local database.json into a Golem Pubs backend",
     options=[
       @argparse.OptionArg(
         "db",
@@ -218,7 +218,7 @@ fn build_cli() -> @argparse.Command {
         "url",
         long="url",
         default_values=["http://pubs.localhost:9006"],
-        about="Base URL of the Golem Hops & Amps server",
+        about="Base URL of the Golem Pubs server",
       ),
       @argparse.OptionArg(
         "batch-size",

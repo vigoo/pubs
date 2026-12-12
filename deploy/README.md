@@ -1,6 +1,6 @@
-# Deploying Hops & Amps on Railway (Single-Executable Golem 1.6.4)
+# Deploying Pubs on Railway (Single-Executable Golem 1.6.4)
 
-This directory contains everything needed to run **Hops & Amps** on a single [Railway](https://railway.com) service powered by Golem 1.6.4's all-in-one single-executable server (`golemservices/golem:v1.6.4`) with persistent SQLite + blob storage on a Railway Volume.
+This directory contains everything needed to run **Pubs** on a single [Railway](https://railway.com) service powered by Golem 1.6.4's all-in-one single-executable server (`golemservices/golem:v1.6.4`) with persistent SQLite + blob storage on a Railway Volume.
 
 ## Architecture on Railway
 
@@ -9,7 +9,7 @@ Railway routes public HTTPS traffic to a single container `$PORT`. Using Golem 1
 | Hostname | Routed Surface | Authentication |
 |---|---|---|
 | `GOLEM_MANAGEMENT_HOST` (e.g. `golem-api.yourdomain.com`) | Golem Management API (`golem deploy`, `golem api ...`) | `GOLEM_ADMIN_TOKEN` (static bearer token) |
-| `PUBS_PUBLIC_DOMAIN` (e.g. `pubs.yourdomain.com`) | Hops & Amps Web UI (`/`) + HTTP API (`/api/*`) | Public read-only; Google OIDC (`google-oidc`) + email allowlist for edits |
+| `PUBS_PUBLIC_DOMAIN` (e.g. `pubs.yourdomain.com`) | Pubs Web UI (`/`) + HTTP API (`/api/*`) | Public read-only; Google OIDC (`google-oidc`) + email allowlist for edits |
 | `PUBS_MCP_DOMAIN` (e.g. `mcp.pubs.yourdomain.com`) | Streamable HTTP MCP Server (`/mcp`) | Google OIDC (`google-oidc-mcp`) |
 
 All durable agent state (`registry.db`, `shard_manager.db`, `scheduler.db`, `gateway-sessions.db`, `kv-store/*.db`, `blobs/`) persists on a single Railway Volume mounted at `/var/lib/golem`.

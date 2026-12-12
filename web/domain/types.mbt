@@ -950,14 +950,12 @@ pub fn decode_backup_json(raw : String) -> Result[BackupSnapshot, RepoError] {
   let normalized = strip_null_object_fields(parsed)
   let snap : BackupSnapshot = @json.from_json(normalized) catch {
     err =>
-      return Err(
-        Validation("JSON does not match the Hops & Amps backup schema: \{err}"),
-      )
+      return Err(Validation("JSON does not match the Pubs backup schema: \{err}"))
   }
-  if snap.format != "hops-and-amps-backup" {
+  if snap.format != "pubs-backup" && snap.format != "hops-and-amps-backup" {
     return Err(
       Validation(
-        "Unsupported backup format '\{snap.format}' (expected 'hops-and-amps-backup').",
+        "Unsupported backup format '\{snap.format}' (expected 'pubs-backup').",
       ),
     )
   }
@@ -1080,8 +1078,8 @@ pub fn backup_download_filename(exported_at : String) -> String {
     ""
   }
   if date_part.is_empty() {
-    "hops-and-amps-backup.json"
+    "pubs-backup.json"
   } else {
-    "hops-and-amps-backup-\{date_part}.json"
+    "pubs-backup-\{date_part}.json"
   }
 }

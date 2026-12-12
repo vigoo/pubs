@@ -320,7 +320,7 @@ test "parse_api_error_response maps Golem HTTP 400 ErrorsBody into Validation" {
 
 ///|
 test "decode_backup_json validates format, schema_version, and explicit nulls" {
-  let valid_json = "{\"format\":\"hops-and-amps-backup\",\"schema_version\":1,\"exported_at\":\"2026-12-12T13:20:22Z\",\"exported_by\":\"editor@local.test\",\"next_manual_seq\":4,\"places\":[{\"id\":\"p1\",\"status\":\"Included\",\"name\":\"Piano B\",\"category\":\"CraftBeer\",\"relevance_score\":90,\"sources\":[\"Manual\"],\"city\":\"Livorno\",\"country\":\"Italy\",\"address\":null,\"location\":{\"lat\":43.5535,\"lng\":10.3085},\"google_place_id\":null,\"google_maps_uri\":null,\"google_primary_type\":null,\"google_types\":[],\"business_status\":null,\"website\":null,\"visit_count\":0,\"first_seen\":null,\"last_seen\":null,\"total_duration_minutes\":0.0,\"untappd_checkin_count\":0,\"untappd_unique_beers\":0,\"untappd_avg_rating\":null,\"untappd_beers\":[],\"exposure_mentions\":[],\"photos\":[],\"flags\":[],\"notes\":null,\"manually_edited\":true}],\"tombstones\":[],\"deleted_places\":[],\"sync_config\":{\"enabled\":false,\"interval_secs\":3600,\"rss_url_masked\":null}}"
+  let valid_json = "{\"format\":\"pubs-backup\",\"schema_version\":1,\"exported_at\":\"2026-12-12T13:20:22Z\",\"exported_by\":\"editor@local.test\",\"next_manual_seq\":4,\"places\":[{\"id\":\"p1\",\"status\":\"Included\",\"name\":\"Piano B\",\"category\":\"CraftBeer\",\"relevance_score\":90,\"sources\":[\"Manual\"],\"city\":\"Livorno\",\"country\":\"Italy\",\"address\":null,\"location\":{\"lat\":43.5535,\"lng\":10.3085},\"google_place_id\":null,\"google_maps_uri\":null,\"google_primary_type\":null,\"google_types\":[],\"business_status\":null,\"website\":null,\"visit_count\":0,\"first_seen\":null,\"last_seen\":null,\"total_duration_minutes\":0.0,\"untappd_checkin_count\":0,\"untappd_unique_beers\":0,\"untappd_avg_rating\":null,\"untappd_beers\":[],\"exposure_mentions\":[],\"photos\":[],\"flags\":[],\"notes\":null,\"manually_edited\":true}],\"tombstones\":[],\"deleted_places\":[],\"sync_config\":{\"enabled\":false,\"interval_secs\":3600,\"rss_url_masked\":null}}"
   let ok = @domain.decode_backup_json(valid_json)
   assert_true(ok is Ok(_))
   if ok is Ok(snap) {
@@ -331,7 +331,7 @@ test "decode_backup_json validates format, schema_version, and explicit nulls" {
   }
   assert_true(@domain.decode_backup_json("   ") is Err(Validation(_)))
   let wrong_fmt = valid_json.replace(
-    old="hops-and-amps-backup",
+    old="pubs-backup",
     new="other-backup",
   )
   assert_true(@domain.decode_backup_json(wrong_fmt) is Err(Validation(_)))
@@ -348,7 +348,7 @@ test "decode_backup_json validates format, schema_version, and explicit nulls" {
 test "backup_download_filename sanitizes ISO timestamps safely" {
   assert_eq(
     @domain.backup_download_filename("2026-12-12T13:20:22Z"),
-    "hops-and-amps-backup-2026-12-12.json",
+    "pubs-backup-2026-12-12.json",
   )
-  assert_eq(@domain.backup_download_filename(""), "hops-and-amps-backup.json")
+  assert_eq(@domain.backup_download_filename(""), "pubs-backup.json")
 }

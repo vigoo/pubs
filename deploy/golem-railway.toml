@@ -7,7 +7,7 @@
 # - `[router]` binds `::` on `$PORT` (passed via `--router-port` by entrypoint.sh)
 #   and routes requests by `Host` header:
 #     * `Host == GOLEM_MANAGEMENT_HOST` -> Golem Management API (protected by GOLEM_ADMIN_TOKEN)
-#     * Any other `Host`                -> Deployed HTTP APIs (Hops & Amps web/API) & MCP
+#     * Any other `Host`                -> Deployed HTTP APIs (Pubs web/API) & MCP
 # - All internal services (registry, shard_manager, worker_service, worker_executor,
 #   component_compilation_service) remain bound strictly to loopback `127.0.0.1` so no
 #   unauthenticated internal gRPC listeners are ever exposed outside the container.
@@ -21,7 +21,7 @@ port = 8080
 [registry_service]
 bind_address = "127.0.0.1"
 environment = "production"
-# Default ".*" matches no browser Origin; Hops & Amps frontend is served same-origin.
+# Default ".*" matches no browser Origin; Pubs frontend is served same-origin.
 cors_origin_regex = ".*"
 
 [registry_service.security_scheme]

@@ -844,7 +844,7 @@ fn view_backup_modal(
     @html.h3(class="section-title", "2. Restore from Backup JSON"),
     @html.p(
       class="meta-note",
-      "Upload a previously exported Hops & Amps backup file to merge venues into the catalog or perform a full restore.",
+      "Upload a previously exported Pubs backup file to merge venues into the catalog or perform a full restore.",
     ),
     @html.div(class="file-upload-row", [
       @html.input(
@@ -853,7 +853,7 @@ fn view_backup_modal(
         accept=".json,application/json",
         class="file-input",
         attrs=@html.Attrs::build()
-          .aria_label("Choose Hops & Amps backup JSON file")
+          .aria_label("Choose Pubs backup JSON file")
           .disabled(bm.restoring || bm.exporting),
         on_change=emit.map(_ => BackupFileSelected),
       ),

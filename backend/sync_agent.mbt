@@ -50,7 +50,7 @@ pub async fn fetch_and_parse_untappd_rss(
       true,
       authority,
       path,
-      [("User-Agent", "HopsAndAmps/1.0"), ("Accept", "application/rss+xml, application/xml, text/xml")],
+      [("User-Agent", "Pubs/1.0"), ("Accept", "application/rss+xml, application/xml, text/xml")],
       max_bytes=1_048_576,
     ) {
     Ok(r) => r
