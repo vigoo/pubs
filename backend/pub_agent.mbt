@@ -177,12 +177,119 @@ pub fn PubAgent::get_pending_enrichment(
 }
 
 ///|
-fn checkin_dedup_key(b : BeerCheckin) -> String {
-  if !b.checkin_id.is_empty() {
-    b.checkin_id
-  } else {
-    "\{b.beer_name.to_lower()}|\{b.brewery_name.to_lower()}|\{b.created_at}"
+/// Pure merge of an incoming imported/synced `Place` onto an existing stored `Place`.
+/// Always merges additive provenance (check-ins, sources, exposure mentions, photos,
+/// visit stats) while protecting manually-edited fields and preserving `Ignored` / `Included`.
+fn merge_imported_place(
+  pub_id : String,
+  existing : Place,
+  incoming : Place,
+) -> (Place, Int) {
+  let bm = merge_beer_checkins(
+    existing.untappd_beers,
+    incoming.untappd_beers,
+    existing.untappd_unique_beers,
+    incoming.untappd_unique_beers,
+    existing.untappd_avg_rating,
+    incoming.untappd_avg_rating,
+  )
+  let merged_sources = existing.sources.copy()
+  for src in incoming.sources {
+    if !merged_sources.contains(src) {
+      merged_sources.push(src)
+    }
   }
+  let merged_mentions = existing.exposure_mentions.copy()
+  let seen_mentions : Map[String, Bool] = Map([])
+  for m in merged_mentions {
+    seen_mentions[m.id] = true
+  }
+  for m in incoming.exposure_mentions {
+    if !m.id.is_empty() && !seen_mentions.contains(m.id) {
+      seen_mentions[m.id] = true
+      merged_mentions.push(m)
+    }
+  }
+  let merged_photos = existing.photos.copy()
+  for ph in incoming.photos {
+    if !merged_photos.contains(ph) {
+      merged_photos.push(ph)
+    }
+  }
+  let next_checkins = if incoming.untappd_checkin_count >
+    existing.untappd_checkin_count + bm.added {
+    incoming.untappd_checkin_count
+  } else {
+    existing.untappd_checkin_count + bm.added
+  }
+  let next_visits = if incoming.visit_count > existing.visit_count {
+    incoming.visit_count
+  } else {
+    existing.visit_count
+  }
+  let next_duration = if incoming.total_duration_minutes >
+    existing.total_duration_minutes {
+    incoming.total_duration_minutes
+  } else {
+    existing.total_duration_minutes
+  }
+  let base = if existing.manually_edited {
+    existing
+  } else {
+    let preserved_status = match (existing.status, incoming.status) {
+      (Ignored, _) => Ignored
+      (Included, Inbox) => Included
+      (_, inc) => inc
+    }
+    {
+      ..incoming,
+      id: pub_id,
+      status: preserved_status,
+      city: first_some(incoming.city, existing.city),
+      country: first_some(incoming.country, existing.country),
+      address: first_some(incoming.address, existing.address),
+      location: first_some(incoming.location, existing.location),
+      google_place_id: first_some(
+        incoming.google_place_id,
+        existing.google_place_id,
+      ),
+      google_maps_uri: first_some(
+        incoming.google_maps_uri,
+        existing.google_maps_uri,
+      ),
+      google_primary_type: first_some(
+        incoming.google_primary_type,
+        existing.google_primary_type,
+      ),
+      google_types: if incoming.google_types.is_empty() {
+        existing.google_types
+      } else {
+        incoming.google_types
+      },
+      business_status: first_some(
+        incoming.business_status,
+        existing.business_status,
+      ),
+      website: first_some(incoming.website, existing.website),
+      notes: first_some(incoming.notes, existing.notes),
+      manually_edited: false,
+    }
+  }
+  let merged : Place = {
+    ..base,
+    sources: merged_sources,
+    untappd_beers: bm.beers,
+    untappd_checkin_count: next_checkins,
+    untappd_unique_beers: bm.unique_beers,
+    untappd_avg_rating: bm.avg_rating,
+    exposure_mentions: merged_mentions,
+    photos: merged_photos,
+    visit_count: next_visits,
+    total_duration_minutes: next_duration,
+    first_seen: min_opt_str(existing.first_seen, incoming.first_seen),
+    last_seen: max_opt_str(existing.last_seen, incoming.last_seen),
+  }
+  (merged, bm.added)
 }
 
 ///|
@@ -199,7 +306,9 @@ pub fn PubAgent::upsert_from_import(
     Ok(_) => ()
   }
   if self.tombstone is Some(_) {
-    return Err(Conflict("Venue '\{self.id}' is tombstoned and cannot be re-imported"))
+    return Err(
+      Conflict("Venue '\{self.id}' is tombstoned and cannot be re-imported"),
+    )
   }
   let incoming = match sanitize_place(incoming_raw) {
     Ok(p) => p
@@ -210,177 +319,11 @@ pub fn PubAgent::upsert_from_import(
   }
   match self.place {
     Some(existing) => {
-      // Merge additive beers, sources, mentions, photos, and stats for BOTH
-      // manually edited venues AND automated imports (so re-pushing an older
-      // database.json never wipes backend-synced Untappd check-ins).
-      let merged_beers = existing.untappd_beers.copy()
-      let seen_ids : Map[String, Bool] = Map([])
-      for b in merged_beers {
-        seen_ids[checkin_dedup_key(b)] = true
-      }
-      let mut added_beers = 0
-      for b in incoming.untappd_beers {
-        let dk = checkin_dedup_key(b)
-        if !seen_ids.contains(dk) {
-          seen_ids[dk] = true
-          merged_beers.push(b)
-          added_beers += 1
-        }
-      }
-      let unique_beer_keys : Map[String, Bool] = Map([])
-      let mut rating_sum = 0.0
-      let mut rating_count = 0
-      for b in merged_beers {
-        if !b.beer_name.is_empty() {
-          unique_beer_keys["\{b.beer_name.to_lower()}|\{b.brewery_name.to_lower()}"] = true
-        }
-        if b.rating is Some(r) && !r.is_nan() && !r.is_inf() && r > 0.0 && r <= 5.0 {
-          rating_sum += r
-          rating_count += 1
-        }
-      }
-      let mut next_unique = unique_beer_keys.length()
-      if existing.untappd_unique_beers > next_unique {
-        next_unique = existing.untappd_unique_beers
-      }
-      if incoming.untappd_unique_beers > next_unique {
-        next_unique = incoming.untappd_unique_beers
-      }
-      let next_avg_rating = if rating_count > 0 {
-        Some(rating_sum / rating_count.to_double())
-      } else {
-        match (existing.untappd_avg_rating, incoming.untappd_avg_rating) {
-          (Some(cur), _) => Some(cur)
-          (None, Some(inc)) => Some(inc)
-          (None, None) => None
-        }
-      }
-      let merged_sources = existing.sources.copy()
-      for src in incoming.sources {
-        if !merged_sources.contains(src) {
-          merged_sources.push(src)
-        }
-      }
-      let merged_mentions = existing.exposure_mentions.copy()
-      let seen_mentions : Map[String, Bool] = Map([])
-      for m in merged_mentions {
-        seen_mentions[m.id] = true
-      }
-      for m in incoming.exposure_mentions {
-        if !m.id.is_empty() && !seen_mentions.contains(m.id) {
-          seen_mentions[m.id] = true
-          merged_mentions.push(m)
-        }
-      }
-      let merged_photos = existing.photos.copy()
-      for ph in incoming.photos {
-        if !merged_photos.contains(ph) {
-          merged_photos.push(ph)
-        }
-      }
-      let next_checkins = if incoming.untappd_checkin_count >
-        existing.untappd_checkin_count + added_beers {
-        incoming.untappd_checkin_count
-      } else {
-        existing.untappd_checkin_count + added_beers
-      }
-      let next_visits = if incoming.visit_count > existing.visit_count {
-        incoming.visit_count
-      } else {
-        existing.visit_count
-      }
-      let next_duration = if incoming.total_duration_minutes >
-        existing.total_duration_minutes {
-        incoming.total_duration_minutes
-      } else {
-        existing.total_duration_minutes
-      }
-      let next_first_seen = match (existing.first_seen, incoming.first_seen) {
-        (Some(cur), Some(inc)) => if inc < cur { Some(inc) } else { Some(cur) }
-        (None, Some(inc)) => Some(inc)
-        (cur, None) => cur
-      }
-      let next_last_seen = match (existing.last_seen, incoming.last_seen) {
-        (Some(cur), Some(inc)) => if inc > cur { Some(inc) } else { Some(cur) }
-        (None, Some(inc)) => Some(inc)
-        (cur, None) => cur
-      }
-      let base = if existing.manually_edited {
-        existing
-      } else {
-        // Preserve Ignored status and never downgrade Included -> Inbox;
-        // coalesce sparse incoming optional fields against existing metadata.
-        let preserved_status = match (existing.status, incoming.status) {
-          (Ignored, _) => Ignored
-          (Included, Inbox) => Included
-          (_, inc) => inc
-        }
-        {
-          ..incoming,
-          id: self.id,
-          status: preserved_status,
-          city: match incoming.city {
-            Some(v) => Some(v)
-            None => existing.city
-          },
-          country: match incoming.country {
-            Some(v) => Some(v)
-            None => existing.country
-          },
-          address: match incoming.address {
-            Some(v) => Some(v)
-            None => existing.address
-          },
-          location: match incoming.location {
-            Some(v) => Some(v)
-            None => existing.location
-          },
-          google_place_id: match incoming.google_place_id {
-            Some(v) => Some(v)
-            None => existing.google_place_id
-          },
-          google_maps_uri: match incoming.google_maps_uri {
-            Some(v) => Some(v)
-            None => existing.google_maps_uri
-          },
-          google_primary_type: match incoming.google_primary_type {
-            Some(v) => Some(v)
-            None => existing.google_primary_type
-          },
-          google_types: if incoming.google_types.is_empty() {
-            existing.google_types
-          } else {
-            incoming.google_types
-          },
-          business_status: match incoming.business_status {
-            Some(v) => Some(v)
-            None => existing.business_status
-          },
-          website: match incoming.website {
-            Some(v) => Some(v)
-            None => existing.website
-          },
-          notes: match incoming.notes {
-            Some(v) => Some(v)
-            None => existing.notes
-          },
-          manually_edited: false,
-        }
-      }
-      let merged : Place = {
-        ..base,
-        sources: merged_sources,
-        untappd_beers: merged_beers,
-        untappd_checkin_count: next_checkins,
-        untappd_unique_beers: next_unique,
-        untappd_avg_rating: next_avg_rating,
-        exposure_mentions: merged_mentions,
-        photos: merged_photos,
-        visit_count: next_visits,
-        total_duration_minutes: next_duration,
-        first_seen: next_first_seen,
-        last_seen: next_last_seen,
-      }
+      let (merged, added_beers) = merge_imported_place(
+        self.id,
+        existing,
+        incoming,
+      )
       if merged != existing {
         self.place = Some(merged)
         self.pending_enrichment = None

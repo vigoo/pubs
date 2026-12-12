@@ -281,6 +281,104 @@ pub fn now_utc_iso() -> String {
 }
 
 ///|
+/// Return the first `Some` value among two optional values.
+pub fn[T] first_some(a : T?, b : T?) -> T? {
+  match a {
+    Some(_) => a
+    None => b
+  }
+}
+
+///|
+/// Return the lexicographically earlier optional timestamp (for `first_seen`).
+pub fn min_opt_str(a : String?, b : String?) -> String? {
+  match (a, b) {
+    (Some(x), Some(y)) => if y < x { Some(y) } else { Some(x) }
+    (None, Some(y)) => Some(y)
+    (x, None) => x
+  }
+}
+
+///|
+/// Return the lexicographically later optional timestamp (for `last_seen`).
+pub fn max_opt_str(a : String?, b : String?) -> String? {
+  match (a, b) {
+    (Some(x), Some(y)) => if y > x { Some(y) } else { Some(x) }
+    (None, Some(y)) => Some(y)
+    (x, None) => x
+  }
+}
+
+///|
+pub fn checkin_dedup_key(b : BeerCheckin) -> String {
+  if !b.checkin_id.is_empty() {
+    b.checkin_id
+  } else {
+    "\{b.beer_name.to_lower()}|\{b.brewery_name.to_lower()}|\{b.created_at}"
+  }
+}
+
+///|
+pub(all) struct BeerMergeResult {
+  beers : Array[BeerCheckin]
+  added : Int
+  unique_beers : Int
+  avg_rating : Double?
+}
+
+///|
+/// Merge incoming Untappd `BeerCheckin`s onto an existing list with deduplication,
+/// monotonic unique-beer count, and recomputed average rating.
+pub fn merge_beer_checkins(
+  existing : Array[BeerCheckin],
+  incoming : Array[BeerCheckin],
+  existing_unique : Int,
+  incoming_unique : Int,
+  existing_avg : Double?,
+  incoming_avg : Double?,
+) -> BeerMergeResult {
+  let merged = existing.copy()
+  let seen : Map[String, Bool] = Map([])
+  for b in merged {
+    seen[checkin_dedup_key(b)] = true
+  }
+  let mut added = 0
+  for b in incoming {
+    let dk = checkin_dedup_key(b)
+    if !seen.contains(dk) {
+      seen[dk] = true
+      merged.push(b)
+      added += 1
+    }
+  }
+  let unique_keys : Map[String, Bool] = Map([])
+  let mut rating_sum = 0.0
+  let mut rating_count = 0
+  for b in merged {
+    if !b.beer_name.is_empty() {
+      unique_keys["\{b.beer_name.to_lower()}|\{b.brewery_name.to_lower()}"] = true
+    }
+    if b.rating is Some(r) && !r.is_nan() && !r.is_inf() && r > 0.0 && r <= 5.0 {
+      rating_sum += r
+      rating_count += 1
+    }
+  }
+  let mut next_unique = unique_keys.length()
+  if existing_unique > next_unique {
+    next_unique = existing_unique
+  }
+  if incoming_unique > next_unique {
+    next_unique = incoming_unique
+  }
+  let avg_rating = if rating_count > 0 {
+    Some(rating_sum / rating_count.to_double())
+  } else {
+    first_some(existing_avg, incoming_avg)
+  }
+  { beers: merged, added, unique_beers: next_unique, avg_rating }
+}
+
+///|
 /// Apply a `PlacePatch` cleanly to a `Place`, validating URLs, coordinates, and status transitions.
 pub fn apply_place_patch(
   p : Place,

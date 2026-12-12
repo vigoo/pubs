@@ -8,6 +8,24 @@ const PLACES_SEARCH_FIELD_MASK : String = "places.id,places.displayName,places.f
 const PLACES_DETAILS_FIELD_MASK : String = "id,displayName,formattedAddress,location,websiteUri,googleMapsUri,primaryType,types,businessStatus,addressComponents"
 
 ///|
+fn map_gp_error(label : String, err : @gp.ApiError) -> String raise {
+  match err {
+    @gp.ApiError::Transport(@runtime.TransportError::Cancelled) => {
+      @asyncCore.check_cancellation()
+      "\{label} request cancelled"
+    }
+    @gp.ApiError::Api(status~, ..) => "\{label} API returned HTTP \{status}"
+    @gp.ApiError::Transport(e) => {
+      @asyncCore.check_cancellation()
+      "\{label} transport error: \{repr(e)}"
+    }
+    @gp.ApiError::Decode(message~, ..) => "\{label} decode error: \{message}"
+    @gp.ApiError::InvalidParam(message~, ..) =>
+      "\{label} parameter error: \{message}"
+  }
+}
+
+///|
 /// Fetch authoritative Google Places API (New) details by known `google_place_id`
 /// using the OpenAPI-generated `GooglePlacesClient` over `WasiHttpP3Transport`.
 pub async fn fetch_google_place_details(
@@ -23,21 +41,8 @@ pub async fn fetch_google_place_details(
     x_goog_api_key=api_key,
     x_goog_field_mask=PLACES_DETAILS_FIELD_MASK,
   ) catch {
-    @gp.ApiError::Transport(@runtime.TransportError::Cancelled) => {
-      @asyncCore.check_cancellation()
-      return Err("Google Place Details request cancelled")
-    }
     @gp.ApiError::Api(status=404, ..) => return Ok(None)
-    @gp.ApiError::Api(status~, ..) =>
-      return Err("Google Place Details API returned HTTP \{status}")
-    @gp.ApiError::Transport(e) => {
-      @asyncCore.check_cancellation()
-      return Err("Google Place Details transport error: \{repr(e)}")
-    }
-    @gp.ApiError::Decode(message~, ..) =>
-      return Err("Google Place Details decode error: \{message}")
-    @gp.ApiError::InvalidParam(message~, ..) =>
-      return Err("Google Place Details parameter error: \{message}")
+    err => return Err(map_gp_error("Google Place Details", err))
   }
   let cand = @llm.google_place_model_to_candidate(place)
   if cand.is_empty() { Ok(None) } else { Ok(Some(cand)) }
@@ -74,20 +79,7 @@ pub async fn search_google_place(
     x_goog_field_mask=PLACES_SEARCH_FIELD_MASK,
     body=req,
   ) catch {
-    @gp.ApiError::Transport(@runtime.TransportError::Cancelled) => {
-      @asyncCore.check_cancellation()
-      return Err("Google Places request cancelled")
-    }
-    @gp.ApiError::Api(status~, ..) =>
-      return Err("Google Places API returned HTTP \{status}")
-    @gp.ApiError::Transport(e) => {
-      @asyncCore.check_cancellation()
-      return Err("Google Places transport error: \{repr(e)}")
-    }
-    @gp.ApiError::Decode(message~, ..) =>
-      return Err("Google Places decode error: \{message}")
-    @gp.ApiError::InvalidParam(message~, ..) =>
-      return Err("Google Places parameter error: \{message}")
+    err => return Err(map_gp_error("Google Places", err))
   }
   let places = resp.places.unwrap_or([])
   if places.is_empty() {

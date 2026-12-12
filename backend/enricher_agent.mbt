@@ -70,7 +70,6 @@ fn validate_llm_config(cfg : EnricherConfig) -> Result[(String, String), String]
 }
 
 ///|
-/// Infer a catalog `PlaceCategory` from Google Places types when LLM did not specify one.
 fn infer_category_from_google(gp : @llm.GooglePlaceCandidate) -> PlaceCategory {
   PlaceCategory::from_wire(@llm.infer_category_wire_from_google(gp)).unwrap_or(
     Other,
@@ -102,9 +101,7 @@ fn wrapped_lng_delta(lng1 : Double, lng2 : Double) -> Double {
 
 ///|
 fn coords_close(a : GeoPoint, b : GeoPoint) -> Bool {
-  let dlat = (a.lat - b.lat).abs()
-  let dlng = wrapped_lng_delta(a.lng, b.lng)
-  dlat < 0.0001 && dlng < 0.0001
+  (a.lat - b.lat).abs() < 0.0001 && wrapped_lng_delta(a.lng, b.lng) < 0.0001
 }
 
 ///|
@@ -113,13 +110,11 @@ fn coords_close(a : GeoPoint, b : GeoPoint) -> Bool {
 /// accounting for latitude convergence.
 fn coords_plausibly_near(existing : GeoPoint, lat : Double, lng : Double) -> Bool {
   let dlat_km = (existing.lat - lat).abs() * 111.32
-  // Conservative latitude scale using cos approximation (clamped >= 0.15 near poles)
   let abs_lat = existing.lat.abs()
   let cos_approx = if abs_lat >= 82.0 {
     0.15
   } else {
     let rad = abs_lat * 0.017453292519943295
-    // Taylor 1 - x^2/2 + x^4/24 is accurate within 0.001 for [0, 82 deg]
     let x2 = rad * rad
     let c = 1.0 - x2 / 2.0 + x2 * x2 / 24.0
     if c < 0.15 { 0.15 } else { c }
@@ -154,18 +149,45 @@ fn proposal_has_changes(
 }
 
 ///|
-/// Enrich an existing venue using Google Places + configured web-grounded LLM,
-/// returning a reviewable `EnrichmentProposal` containing only changed fields.
-pub async fn EnricherAgent::enrich_existing(
-  self : Self,
-  place : Place,
-  principal : @common.Principal,
-) -> Result[EnrichmentProposal, ApiError] {
-  match require_internal_caller(principal) {
-    Err(e) => return Err(e)
-    Ok(_) => ()
-  }
-  let cfg = self.config.value
+fn candidate_point(gp : @llm.GooglePlaceCandidate?) -> GeoPoint? {
+  gp.bind(fn(c) {
+    match (c.location_lat, c.location_lng) {
+      (Some(lat), Some(lng)) => Some(GeoPoint::{ lat, lng })
+      _ => None
+    }
+  })
+}
+
+///|
+fn llm_point(llm : @llm.ParsedEnrichment?) -> GeoPoint? {
+  llm.bind(fn(l) {
+    match (l.lat, l.lng) {
+      (Some(lat), Some(lng)) => Some(GeoPoint::{ lat, lng })
+      _ => None
+    }
+  })
+}
+
+///|
+priv struct VenueResearchResult {
+  gp_cand : @llm.GooglePlaceCandidate?
+  llm_res : @llm.ParsedEnrichment?
+  sources : Array[String]
+  warnings : Array[String]
+}
+
+///|
+/// Shared Google Places + web-grounded LLM research pipeline used by both
+/// `enrich_existing` and `quick_add_draft`.
+async fn research_venue(
+  cfg : EnricherConfig,
+  google_place_id : String?,
+  text_query : String,
+  existing_location : GeoPoint?,
+  system_prompt : String,
+  build_user_prompt : (@llm.GooglePlaceCandidate?) -> String,
+  not_found_msg : String,
+) -> Result[VenueResearchResult, ApiError] {
   let gp_key = read_optional_secret(cfg.google_places_api_key)
   let llm_key = read_optional_secret(cfg.llm_api_key)
   let any_provider_configured = gp_key is Some(_) || llm_key is Some(_)
@@ -176,53 +198,33 @@ pub async fn EnricherAgent::enrich_existing(
   let mut config_error : String? = None
 
   if gp_key is Some(k) {
+    let bias_lat_lng = existing_location.map(fn(loc) { (loc.lat, loc.lng) })
     let mut used_text_search = false
     let mut gp_result : Result[@llm.GooglePlaceCandidate?, String] = Ok(None)
-    let build_text_query = fn() -> String {
-      let query_parts : Array[String] = [place.name]
-      if place.city is Some(c) && !c.trim().is_empty() {
-        query_parts.push(c.trim().to_owned())
-      }
-      if place.country is Some(co) && !co.trim().is_empty() {
-        query_parts.push(co.trim().to_owned())
-      }
-      query_parts.join(", ")
-    }
-    let bias_lat_lng = place.location.map(fn(loc) { (loc.lat, loc.lng) })
-    match place.google_place_id {
+    match google_place_id {
       Some(gid) if @domain.is_safe_google_place_id(gid.trim().to_owned()) => {
         gp_result = @transport.fetch_google_place_details(
           k,
           gid.trim().to_owned(),
         )
-        // Fallback to biased text search if Google rotated/retired the historical Place ID (404)
         if gp_result is Ok(None) {
           used_text_search = true
           warnings.push(
             "Stored Google Place ID returned 404; fell back to text search",
           )
-          gp_result = @transport.search_google_place(
-            k,
-            build_text_query(),
-            bias_lat_lng~,
-          )
+          gp_result = @transport.search_google_place(k, text_query, bias_lat_lng~)
         }
       }
       _ => {
         used_text_search = true
-        gp_result = @transport.search_google_place(
-          k,
-          build_text_query(),
-          bias_lat_lng~,
-        )
+        gp_result = @transport.search_google_place(k, text_query, bias_lat_lng~)
       }
     }
     match gp_result {
       Ok(Some(cand)) => {
         let accept_cand = if used_text_search {
-          match (place.location, cand.location_lat, cand.location_lng) {
-            (Some(cur), Some(la), Some(lo)) =>
-              coords_plausibly_near(cur, la, lo)
+          match (existing_location, cand.location_lat, cand.location_lng) {
+            (Some(cur), Some(la), Some(lo)) => coords_plausibly_near(cur, la, lo)
             _ => true
           }
         } else {
@@ -249,24 +251,13 @@ pub async fn EnricherAgent::enrich_existing(
     match validate_llm_config(cfg) {
       Err(ce) => config_error = Some(ce)
       Ok((provider, model)) => {
-        let user_prompt = @llm.build_enrichment_user_prompt(
-          {
-            name: place.name,
-            category_wire: place.category.to_wire(),
-            city: place.city,
-            country: place.country,
-            address: place.address,
-            website: place.website,
-            existing_notes: place.notes,
-          },
-          gp_cand,
-        )
+        let user_prompt = build_user_prompt(gp_cand)
         match
           @transport.call_configured_llm(
             provider,
             model,
             k,
-            @llm.ENRICH_SYSTEM_PROMPT,
+            system_prompt,
             user_prompt,
           ) {
           Ok(parsed) => {
@@ -297,21 +288,76 @@ pub async fn EnricherAgent::enrich_existing(
     if !warnings.is_empty() {
       return Err(Upstream(warnings.join("; ")))
     }
-    return Err(
-      NotFound(
-        "No matching venue data found from configured enrichment providers",
-      ),
-    )
+    return Err(NotFound(not_found_msg))
   }
   if config_error is Some(ce) {
     warnings.push("LLM config: \{ce}")
   }
+  Ok({ gp_cand, llm_res, sources, warnings })
+}
+
+///|
+fn build_location_query(
+  primary : String,
+  city : String?,
+  country : String?,
+) -> String {
+  let parts : Array[String] = [primary]
+  if city is Some(c) && !c.trim().is_empty() {
+    parts.push(@domain.trim_truncate(c, 100))
+  }
+  if country is Some(co) && !co.trim().is_empty() {
+    parts.push(@domain.trim_truncate(co, 100))
+  }
+  parts.join(", ")
+}
+
+///|
+/// Enrich an existing venue using Google Places + configured web-grounded LLM,
+/// returning a reviewable `EnrichmentProposal` containing only changed fields.
+pub async fn EnricherAgent::enrich_existing(
+  self : Self,
+  place : Place,
+  principal : @common.Principal,
+) -> Result[EnrichmentProposal, ApiError] {
+  match require_internal_caller(principal) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  let res = match
+    research_venue(
+      self.config.value,
+      place.google_place_id,
+      build_location_query(place.name, place.city, place.country),
+      place.location,
+      @llm.ENRICH_SYSTEM_PROMPT,
+      fn(gp) {
+        @llm.build_enrichment_user_prompt(
+          {
+            name: place.name,
+            category_wire: place.category.to_wire(),
+            city: place.city,
+            country: place.country,
+            address: place.address,
+            website: place.website,
+            existing_notes: place.notes,
+          },
+          gp,
+        )
+      },
+      "No matching venue data found from configured enrichment providers",
+    ) {
+    Ok(r) => r
+    Err(e) => return Err(e)
+  }
+  let gp_cand = res.gp_cand
+  let llm_res = res.llm_res
+  let warnings = res.warnings
 
   // Merge Google Places (authoritative location/address/status/website) + LLM (notes/category/website fallback)
-  let prop_name : String? = match
-    (gp_cand.bind(fn(c) { c.name }), llm_res.bind(fn(l) { l.name })) {
-    (Some(n), _) if n != place.name => Some(n)
-    (None, Some(n)) if n != place.name => Some(n)
+  let prop_name = match
+    first_some(gp_cand.bind(fn(c) { c.name }), llm_res.bind(fn(l) { l.name })) {
+    Some(n) if n != place.name => Some(n)
     _ => None
   }
   let llm_cat = llm_res.bind(fn(l) { l.category }).bind(PlaceCategory::from_wire)
@@ -327,54 +373,8 @@ pub async fn EnricherAgent::enrich_existing(
         _ => None
       }
   }
-  let prop_city = match
-    (gp_cand.bind(fn(c) { c.city }), llm_res.bind(fn(l) { l.city })) {
-    (Some(c), _) => Some(c)
-    (None, Some(c)) => Some(c)
-    (None, None) => None
-  }
-  let prop_country = match
-    (gp_cand.bind(fn(c) { c.country }), llm_res.bind(fn(l) { l.country })) {
-    (Some(c), _) => Some(c)
-    (None, Some(c)) => Some(c)
-    (None, None) => None
-  }
-  let prop_address = match
-    (gp_cand.bind(fn(c) { c.address }), llm_res.bind(fn(l) { l.address })) {
-    (Some(a), _) => Some(a)
-    (None, Some(a)) => Some(a)
-    (None, None) => None
-  }
-  let prop_website = match
-    (gp_cand.bind(fn(c) { c.website }), llm_res.bind(fn(l) { l.website })) {
-    (Some(w), _) => Some(w)
-    (None, Some(w)) => Some(w)
-    (None, None) => None
-  }
-  let prop_status = match
-    (
-      gp_cand.bind(fn(c) { c.business_status }),
-      llm_res.bind(fn(l) { l.business_status }),
-    ) {
-    (Some(s), _) => Some(s)
-    (None, Some(s)) => Some(s)
-    (None, None) => None
-  }
   let prop_location : GeoPointPatch = match
-    (
-      gp_cand.bind(fn(c) {
-        match (c.location_lat, c.location_lng) {
-          (Some(la), Some(lo)) => Some(GeoPoint::{ lat: la, lng: lo })
-          _ => None
-        }
-      }),
-      llm_res.bind(fn(l) {
-        match (l.lat, l.lng) {
-          (Some(la), Some(lo)) => Some(GeoPoint::{ lat: la, lng: lo })
-          _ => None
-        }
-      }),
-    ) {
+    (candidate_point(gp_cand), llm_point(llm_res)) {
     (Some(pt), _) =>
       match place.location {
         Some(cur) if coords_close(cur, pt) => Keep
@@ -393,20 +393,46 @@ pub async fn EnricherAgent::enrich_existing(
       }
     (None, None) => Keep
   }
-  let prop_notes = llm_res.bind(fn(l) { l.notes })
 
   let patch : PlacePatch = {
     name: prop_name,
     category: prop_cat,
     status: None,
-    city: diff_str_field(place.city, prop_city),
-    country: diff_str_field(place.country, prop_country),
-    address: diff_str_field(place.address, prop_address),
+    city: diff_str_field(
+      place.city,
+      first_some(gp_cand.bind(fn(c) { c.city }), llm_res.bind(fn(l) { l.city })),
+    ),
+    country: diff_str_field(
+      place.country,
+      first_some(
+        gp_cand.bind(fn(c) { c.country }),
+        llm_res.bind(fn(l) { l.country }),
+      ),
+    ),
+    address: diff_str_field(
+      place.address,
+      first_some(
+        gp_cand.bind(fn(c) { c.address }),
+        llm_res.bind(fn(l) { l.address }),
+      ),
+    ),
     location: prop_location,
-    website: diff_str_field(place.website, prop_website),
-    business_status: diff_str_field(place.business_status, prop_status),
+    website: diff_str_field(
+      place.website,
+      first_some(
+        gp_cand.bind(fn(c) { c.website }),
+        llm_res.bind(fn(l) { l.website }),
+      ),
+    ),
+    business_status: diff_str_field(
+      place.business_status,
+      first_some(
+        gp_cand.bind(fn(c) { c.business_status }),
+        llm_res.bind(fn(l) { l.business_status }),
+      ),
+    ),
     flags: None,
-    notes: diff_str_field(place.notes, prop_notes),
+    notes: diff_str_field(place.notes, llm_res.bind(fn(l) { l.notes })),
   }
   // Never overwrite google_place_id on a venue whose entity ID is already `google:...`
   let gp_id = if place.id.has_prefix("google:") {
@@ -448,7 +474,7 @@ pub async fn EnricherAgent::enrich_existing(
     google_primary_type: gp_pt,
     google_types: gp_types,
     has_changes,
-    sources_consulted: sources,
+    sources_consulted: res.sources,
     warnings,
     generated_at: now,
   })
@@ -470,99 +496,37 @@ pub async fn EnricherAgent::quick_add_draft(
   if query.is_empty() {
     return Err(Validation("Venue search query cannot be empty"))
   }
-  let cfg = self.config.value
-  let gp_key = read_optional_secret(cfg.google_places_api_key)
-  let llm_key = read_optional_secret(cfg.llm_api_key)
-  let any_provider_configured = gp_key is Some(_) || llm_key is Some(_)
-
-  let mut gp_cand : @llm.GooglePlaceCandidate? = None
-  let sources : Array[String] = []
-  let warnings : Array[String] = []
-  let mut config_error : String? = None
-
-  if gp_key is Some(k) {
-    let parts : Array[String] = [query]
-    if req.city_hint is Some(c) && !c.trim().is_empty() {
-      parts.push(@domain.trim_truncate(c, 100))
-    }
-    if req.country_hint is Some(co) && !co.trim().is_empty() {
-      parts.push(@domain.trim_truncate(co, 100))
-    }
-    match @transport.search_google_place(k, parts.join(", ")) {
-      Ok(Some(cand)) => {
-        gp_cand = Some(cand)
-        if cand.google_maps_uri is Some(u) && !sources.contains(u) {
-          sources.push(u)
-        }
-      }
-      Ok(None) => ()
-      Err(e) => warnings.push("Google Places: \{e}")
-    }
-  }
-
-  let mut llm_res : @llm.ParsedEnrichment? = None
-  if llm_key is Some(k) {
-    match validate_llm_config(cfg) {
-      Err(ce) => config_error = Some(ce)
-      Ok((provider, model)) => {
-        let user_prompt = @llm.build_quick_add_user_prompt(
+  let res = match
+    research_venue(
+      self.config.value,
+      None,
+      build_location_query(query, req.city_hint, req.country_hint),
+      None,
+      @llm.QUICK_ADD_SYSTEM_PROMPT,
+      fn(gp) {
+        @llm.build_quick_add_user_prompt(
           {
             query: req.query,
             city_hint: req.city_hint,
             country_hint: req.country_hint,
           },
-          gp_cand,
+          gp,
         )
-        match
-          @transport.call_configured_llm(
-            provider,
-            model,
-            k,
-            @llm.QUICK_ADD_SYSTEM_PROMPT,
-            user_prompt,
-          ) {
-          Ok(parsed) => {
-            llm_res = Some(parsed)
-            for s in parsed.sources {
-              if !sources.contains(s) {
-                sources.push(s)
-              }
-            }
-          }
-          Err(e) => warnings.push("LLM: \{e}")
-        }
-      }
-    }
+      },
+      "No matching venue found for '\{query}'",
+    ) {
+    Ok(r) => r
+    Err(e) => return Err(e)
   }
+  let gp_cand = res.gp_cand
+  let llm_res = res.llm_res
 
-  if gp_cand is None && llm_res is None {
-    if !any_provider_configured {
-      return Err(
-        Validation(
-          "No enrichment API keys configured. Set 'llmApiKey' and/or 'googlePlacesApiKey' via `golem secret create`.",
-        ),
-      )
-    }
-    if config_error is Some(ce) && warnings.is_empty() {
-      return Err(Validation(ce))
-    }
-    if !warnings.is_empty() {
-      return Err(Upstream(warnings.join("; ")))
-    }
-    return Err(NotFound("No matching venue found for '\{query}'"))
-  }
-  if config_error is Some(ce) {
-    warnings.push("LLM config: \{ce}")
-  }
-
-  let resolved_name = match
-    (gp_cand.bind(fn(c) { c.name }), llm_res.bind(fn(l) { l.name })) {
-    (Some(n), _) => n
-    (None, Some(n)) => n
-    (None, None) => query
-  }
-  let llm_cat = llm_res.bind(fn(l) { l.category }).bind(PlaceCategory::from_wire)
-  let resolved_category = match llm_cat {
+  let resolved_name = first_some(
+    gp_cand.bind(fn(c) { c.name }),
+    llm_res.bind(fn(l) { l.name }),
+  ).unwrap_or(query)
+  let resolved_category = match
+    llm_res.bind(fn(l) { l.category }).bind(PlaceCategory::from_wire) {
     Some(c) => c
     None =>
       match gp_cand {
@@ -570,70 +534,14 @@ pub async fn EnricherAgent::quick_add_draft(
         None => PubBar
       }
   }
-  let resolved_city = match
-    (
-      gp_cand.bind(fn(c) { c.city }),
-      llm_res.bind(fn(l) { l.city }),
-      req.city_hint,
-    ) {
-    (Some(c), _, _) => Some(c)
-    (None, Some(c), _) => Some(c)
-    (None, None, Some(c)) if !c.trim().is_empty() =>
-      Some(@domain.trim_truncate(c, 100))
-    _ => None
-  }
-  let resolved_country = match
-    (
-      gp_cand.bind(fn(c) { c.country }),
-      llm_res.bind(fn(l) { l.country }),
-      req.country_hint,
-    ) {
-    (Some(c), _, _) => Some(c)
-    (None, Some(c), _) => Some(c)
-    (None, None, Some(c)) if !c.trim().is_empty() =>
-      Some(@domain.trim_truncate(c, 100))
-    _ => None
-  }
-  let resolved_address = match
-    (gp_cand.bind(fn(c) { c.address }), llm_res.bind(fn(l) { l.address })) {
-    (Some(a), _) => Some(a)
-    (None, Some(a)) => Some(a)
-    (None, None) => None
-  }
-  let resolved_website = match
-    (gp_cand.bind(fn(c) { c.website }), llm_res.bind(fn(l) { l.website })) {
-    (Some(w), _) => Some(w)
-    (None, Some(w)) => Some(w)
-    (None, None) => None
-  }
-  let resolved_location : GeoPoint? = match
-    (
-      gp_cand.bind(fn(c) {
-        match (c.location_lat, c.location_lng) {
-          (Some(la), Some(lo)) => Some(GeoPoint::{ lat: la, lng: lo })
-          _ => None
-        }
-      }),
-      llm_res.bind(fn(l) {
-        match (l.lat, l.lng) {
-          (Some(la), Some(lo)) => Some(GeoPoint::{ lat: la, lng: lo })
-          _ => None
-        }
-      }),
-    ) {
-    (Some(pt), _) => Some(pt)
-    (None, Some(pt)) => Some(pt)
-    (None, None) => None
-  }
-  let resolved_bs = match
-    (
-      gp_cand.bind(fn(c) { c.business_status }),
-      llm_res.bind(fn(l) { l.business_status }),
-    ) {
-    (Some(s), _) => Some(s)
-    (None, Some(s)) => Some(s)
-    (None, None) => Some("OPERATIONAL")
-  }
+  let city_hint_clean = req.city_hint.bind(fn(c) {
+    let t = @domain.trim_truncate(c, 100)
+    if t.is_empty() { None } else { Some(t) }
+  })
+  let country_hint_clean = req.country_hint.bind(fn(c) {
+    let t = @domain.trim_truncate(c, 100)
+    if t.is_empty() { None } else { Some(t) }
+  })
   let confidence = match (gp_cand, llm_res) {
     (Some(_), Some(_)) => "high"
     (Some(_), None) | (None, Some(_)) => "medium"
@@ -647,21 +555,45 @@ pub async fn EnricherAgent::quick_add_draft(
     input: {
       name: resolved_name,
       category: resolved_category,
-      city: resolved_city,
-      country: resolved_country,
-      address: resolved_address,
-      location: resolved_location,
-      website: resolved_website,
+      city: first_some(
+        first_some(
+          gp_cand.bind(fn(c) { c.city }),
+          llm_res.bind(fn(l) { l.city }),
+        ),
+        city_hint_clean,
+      ),
+      country: first_some(
+        first_some(
+          gp_cand.bind(fn(c) { c.country }),
+          llm_res.bind(fn(l) { l.country }),
+        ),
+        country_hint_clean,
+      ),
+      address: first_some(
+        gp_cand.bind(fn(c) { c.address }),
+        llm_res.bind(fn(l) { l.address }),
+      ),
+      location: first_some(candidate_point(gp_cand), llm_point(llm_res)),
+      website: first_some(
+        gp_cand.bind(fn(c) { c.website }),
+        llm_res.bind(fn(l) { l.website }),
+      ),
       notes: llm_res.bind(fn(l) { l.notes }),
     },
     google_place_id: gp_cand.bind(fn(c) { c.google_place_id }),
     google_maps_uri: gp_cand.bind(fn(c) { c.google_maps_uri }),
     google_primary_type: gp_cand.bind(fn(c) { c.primary_type }),
     google_types: gp_cand.map(fn(c) { c.types }).unwrap_or([]),
-    business_status: resolved_bs,
+    business_status: first_some(
+      first_some(
+        gp_cand.bind(fn(c) { c.business_status }),
+        llm_res.bind(fn(l) { l.business_status }),
+      ),
+      Some("OPERATIONAL"),
+    ),
     summary,
-    sources_consulted: sources,
-    warnings,
+    sources_consulted: res.sources,
+    warnings: res.warnings,
     confidence,
   })
 }

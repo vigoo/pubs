@@ -240,24 +240,28 @@ pub async fn CatalogAgent::export_backup(
 }
 
 ///|
-/// Restore the catalog from an exported JSON `BackupSnapshot` (editor-only).
-/// Validates the entire backup up front before mutating any state, supports both
-/// `ReplaceAll` (full snapshot restore) and `Merge` (non-destructive merge),
-/// and synchronizes child `PubAgent`/`TownAgent`/`CountryAgent`/`SyncAgent` actors
-/// cleanly (synchronously for small deltas, or via durable background chunks +
-/// on-demand hydration barriers for large restores so HTTP requests never time out).
-#derive.endpoint(post="/admin/backup/restore")
-#derive.endpoint_auth(true)
-pub async fn CatalogAgent::restore_backup(
-  self : Self,
-  request : RestoreBackupRequest,
-  principal : @common.Principal,
-) -> Result[RestoreReport, ApiError] {
-  let actor = match require_editor(principal, self.allowed_editor_emails) {
-    Ok(a) => a
-    Err(e) => return Err(e)
-  }
-  let backup = request.backup
+priv struct ValidatedBackup {
+  places : Map[String, Place]
+  tombstones : Map[String, TombstoneEntry]
+  deleted_places : Map[String, Place]
+  next_manual_seq : Int
+}
+
+///|
+priv struct RestorePlan {
+  next_places : Map[String, Place]
+  next_tombstones : Map[String, TombstoneEntry]
+  next_deleted : Map[String, Place]
+  dirty_pubs : Map[String, Bool]
+  dirty_countries : Map[String, String]
+  places_removed : Int
+}
+
+///|
+/// Validate and sanitize an entire incoming `BackupSnapshot` before mutating any state.
+fn validate_backup_snapshot(
+  backup : BackupSnapshot,
+) -> Result[ValidatedBackup, ApiError] {
   let fmt = backup.format.trim().to_owned()
   if fmt != BACKUP_FORMAT_TAG && fmt != LEGACY_BACKUP_FORMAT_TAG {
     return Err(
@@ -299,8 +303,6 @@ pub async fn CatalogAgent::restore_backup(
       Validation("Backup next_manual_seq must be between 1 and 1000000000."),
     )
   }
-
-  // Phase 1: Validate & sanitize every entry before mutating ANY live state
   let clean_places : Map[String, Place] = Map([])
   for raw_p in backup.places {
     let p = match sanitize_place(raw_p) {
@@ -354,39 +356,54 @@ pub async fn CatalogAgent::restore_backup(
       clean_deleted[dp.id] = dp
     }
   }
+  Ok({
+    places: clean_places,
+    tombstones: clean_tombstones,
+    deleted_places: clean_deleted,
+    next_manual_seq: backup.next_manual_seq,
+  })
+}
 
-  // Phase 2: Compute exact target maps & deltas against current state
+///|
+/// Pure diff planner computing next authoritative maps and dirty `PubAgent` / `CountryAgent`
+/// targets for either `ReplaceAll` or `Merge` backup restore modes.
+fn plan_restore_diff(
+  cur_places : Map[String, Place],
+  cur_tombstones : Map[String, TombstoneEntry],
+  cur_deleted : Map[String, Place],
+  validated : ValidatedBackup,
+  mode : RestoreMode,
+) -> RestorePlan {
   let next_places : Map[String, Place] = Map([])
   let next_tombstones : Map[String, TombstoneEntry] = Map([])
   let next_deleted : Map[String, Place] = Map([])
-  match request.mode {
+  match mode {
     ReplaceAll => {
-      for id, p in clean_places {
+      for id, p in validated.places {
         next_places[id] = p
       }
-      for id, ts in clean_tombstones {
+      for id, ts in validated.tombstones {
         next_tombstones[id] = ts
       }
-      for id, dp in clean_deleted {
+      for id, dp in validated.deleted_places {
         next_deleted[id] = dp
       }
     }
     Merge => {
-      for id, p in self.places {
+      for id, p in cur_places {
         next_places[id] = p
       }
-      for id, ts in self.tombstones {
+      for id, ts in cur_tombstones {
         next_tombstones[id] = ts
       }
-      for id, dp in self.deleted_places {
+      for id, dp in cur_deleted {
         next_deleted[id] = dp
       }
-      // Apply tombstones from backup (superseding any matching active place while preserving its record for Trash restore)
-      for id, ts in clean_tombstones {
+      for id, ts in validated.tombstones {
         let prev_active = next_places.get(id)
         next_places.remove(id)
         next_tombstones[id] = ts
-        match clean_deleted.get(id) {
+        match validated.deleted_places.get(id) {
           Some(dp) => next_deleted[id] = dp
           None =>
             if prev_active is Some(old_p) {
@@ -394,8 +411,7 @@ pub async fn CatalogAgent::restore_backup(
             }
         }
       }
-      // Apply places from backup (restoring any previously tombstoned IDs that are active in backup)
-      for id, p in clean_places {
+      for id, p in validated.places {
         next_tombstones.remove(id)
         next_deleted.remove(id)
         next_places[id] = p
@@ -406,17 +422,14 @@ pub async fn CatalogAgent::restore_backup(
   let dirty_pubs : Map[String, Bool] = Map([])
   let dirty_countries : Map[String, String] = Map([])
   let mut places_removed = 0
-
   let mark_country = fn(p : Place) {
     let ck = place_country_key(p)
-    let cn = place_country_name(p)
     if !dirty_countries.contains(ck) {
-      dirty_countries[ck] = cn
+      dirty_countries[ck] = place_country_name(p)
     }
   }
 
-  // Detect removed or changed active/ignored places
-  for id, old_p in self.places {
+  for id, old_p in cur_places {
     match next_places.get(id) {
       None => {
         places_removed += 1
@@ -437,122 +450,191 @@ pub async fn CatalogAgent::restore_backup(
       _ => ()
     }
   }
-  // Detect newly added places
   for id, new_p in next_places {
-    if !self.places.contains(id) {
+    if !cur_places.contains(id) {
       dirty_pubs[id] = true
       if is_active_place(new_p) {
         mark_country(new_p)
       }
     }
   }
-  // Detect added/changed/removed tombstones or deleted_places
-  for id, old_ts in self.tombstones {
+  for id, old_ts in cur_tombstones {
     match next_tombstones.get(id) {
       None => dirty_pubs[id] = true
       Some(new_ts) if new_ts != old_ts ||
-        self.deleted_places.get(id) != next_deleted.get(id) =>
-        dirty_pubs[id] = true
+        cur_deleted.get(id) != next_deleted.get(id) => dirty_pubs[id] = true
       _ => ()
     }
   }
   for id, _ in next_tombstones {
-    if !self.tombstones.contains(id) {
+    if !cur_tombstones.contains(id) {
       dirty_pubs[id] = true
     }
   }
+  {
+    next_places,
+    next_tombstones,
+    next_deleted,
+    dirty_pubs,
+    dirty_countries,
+    places_removed,
+  }
+}
 
-  // Phase 3: Commit authoritative CatalogAgent state atomically
+///|
+/// Reconcile `SyncAgent` schedule after a `ReplaceAll` restore (keeping RSS paused when
+/// credentials are not configured on the target instance).
+async fn reconcile_sync_schedule(
+  sc : BackupSyncConfig,
+  warnings : Array[String],
+) -> Bool {
+  let cur_sync_res : Result[SyncStatus, ApiError] = try {
+    SyncAgentClient::scoped(async fn(sync) { sync.get_status() })
+  } catch {
+    err if @asyncCore.is_being_cancelled() => raise err
+    err => Err(Upstream("SyncAgent RPC failed: \{repr(err)}"))
+  }
+  match cur_sync_res {
+    Ok(cur_st) => {
+      let want_enabled = if sc.enabled && !cur_st.rss_configured {
+        warnings.push(
+          "Scheduled Untappd RSS sync was kept paused because RSS feed credentials are omitted from backups. Re-enter your RSS URL in Sync to re-enable it.",
+        )
+        false
+      } else {
+        sc.enabled
+      }
+      let sched_req : SyncScheduleRequest = {
+        rss_url: None,
+        enabled: want_enabled,
+        interval_secs: sc.interval_secs,
+      }
+      let upd_res : Result[SyncStatus, ApiError] = try {
+        SyncAgentClient::scoped(async fn(sync) {
+          sync.configure_schedule(sched_req)
+        })
+      } catch {
+        err if @asyncCore.is_being_cancelled() => raise err
+        err => Err(Upstream("SyncAgent schedule update failed: \{repr(err)}"))
+      }
+      match upd_res {
+        Ok(_) => true
+        Err(e) => {
+          warnings.push("Could not restore sync schedule: \{repr(e)}")
+          false
+        }
+      }
+    }
+    Err(e) => {
+      warnings.push("Could not inspect current sync status: \{repr(e)}")
+      false
+    }
+  }
+}
+
+///|
+/// Schedule the next durable background hydration batch after `delay_secs`.
+async fn schedule_hydration_batch(
+  gen : Int,
+  actor : String,
+  delay_secs : Int64,
+) -> Result[Unit, String] {
+  try {
+    CatalogAgentClient::scoped(client => {
+      let now = @systemClock.now()
+      client.schedule_hydrate_backup_batch(
+        @systemClock.Instant::{ seconds: now.seconds + delay_secs, nanoseconds: 0 },
+        gen,
+        actor,
+      )
+    })
+    Ok(())
+  } catch {
+    err if @asyncCore.is_being_cancelled() => raise err
+    err => Err(repr(err))
+  }
+}
+
+///|
+/// Restore the catalog from an exported JSON `BackupSnapshot` (editor-only).
+/// Validates the entire backup up front before mutating any state, supports both
+/// `ReplaceAll` (full snapshot restore) and `Merge` (non-destructive merge),
+/// and synchronizes child `PubAgent`/`TownAgent`/`CountryAgent`/`SyncAgent` actors
+/// cleanly (synchronously for small deltas, or via durable background chunks +
+/// on-demand hydration barriers for large restores so HTTP requests never time out).
+#derive.endpoint(post="/admin/backup/restore")
+#derive.endpoint_auth(true)
+pub async fn CatalogAgent::restore_backup(
+  self : Self,
+  request : RestoreBackupRequest,
+  principal : @common.Principal,
+) -> Result[RestoreReport, ApiError] {
+  let actor = match require_editor(principal, self.allowed_editor_emails) {
+    Ok(a) => a
+    Err(e) => return Err(e)
+  }
+  let validated = match validate_backup_snapshot(request.backup) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let plan = plan_restore_diff(
+    self.places,
+    self.tombstones,
+    self.deleted_places,
+    validated,
+    request.mode,
+  )
+
+  // Commit authoritative CatalogAgent state atomically
   self.places.clear()
-  for id, p in next_places {
+  for id, p in plan.next_places {
     self.places[id] = p
   }
   self.tombstones.clear()
-  for id, ts in next_tombstones {
+  for id, ts in plan.next_tombstones {
     self.tombstones[id] = ts
   }
   self.deleted_places.clear()
-  for id, dp in next_deleted {
+  for id, dp in plan.next_deleted {
     self.deleted_places[id] = dp
   }
   match request.mode {
-    ReplaceAll => self.next_manual_seq = backup.next_manual_seq
+    ReplaceAll => self.next_manual_seq = validated.next_manual_seq
     Merge =>
-      if backup.next_manual_seq > self.next_manual_seq {
-        self.next_manual_seq = backup.next_manual_seq
+      if validated.next_manual_seq > self.next_manual_seq {
+        self.next_manual_seq = validated.next_manual_seq
       }
   }
   self.rebuild_tombstone_index()
 
-  // Merge new dirty targets into pending hydration sets and bump generation
-  for id, _ in dirty_pubs {
+  for id, _ in plan.dirty_pubs {
     self.pending_pub_hydrations[id] = true
   }
-  for ck, cn in dirty_countries {
+  for ck, cn in plan.dirty_countries {
     self.pending_country_rebuilds[ck] = cn
   }
   self.hydration_generation += 1
   self.hydration_fail_streak = 0
   let cur_gen = self.hydration_generation
 
-  // Phase 4: Reconcile SyncAgent schedule on ReplaceAll only (Merge must not pause/overwrite live sync schedules)
+  // Reconcile SyncAgent schedule on ReplaceAll only (Merge must not overwrite live sync schedules)
   let warnings : Array[String] = []
-  let mut sync_schedule_updated = false
-  if request.mode == ReplaceAll && backup.sync_config is Some(sc) {
-    let cur_sync_res : Result[SyncStatus, ApiError] = try {
-      SyncAgentClient::scoped(async fn(sync) { sync.get_status() })
-    } catch {
-      err if @asyncCore.is_being_cancelled() => raise err
-      err => Err(Upstream("SyncAgent RPC failed: \{repr(err)}"))
-    }
-    match cur_sync_res {
-      Ok(cur_st) => {
-        let want_enabled = if sc.enabled && !cur_st.rss_configured {
-          warnings.push(
-            "Scheduled Untappd RSS sync was kept paused because RSS feed credentials are omitted from backups. Re-enter your RSS URL in Sync to re-enable it.",
-          )
-          false
-        } else {
-          sc.enabled
-        }
-        let sched_req : SyncScheduleRequest = {
-          rss_url: None,
-          enabled: want_enabled,
-          interval_secs: sc.interval_secs,
-        }
-        let upd_res : Result[SyncStatus, ApiError] = try {
-          SyncAgentClient::scoped(async fn(sync) {
-            sync.configure_schedule(sched_req)
-          })
-        } catch {
-          err if @asyncCore.is_being_cancelled() => raise err
-          err => Err(Upstream("SyncAgent schedule update failed: \{repr(err)}"))
-        }
-        match upd_res {
-          Ok(_) => sync_schedule_updated = true
-          Err(e) =>
-            warnings.push("Could not restore sync schedule: \{repr(e)}")
-        }
-      }
-      Err(e) =>
-        warnings.push("Could not inspect current sync status: \{repr(e)}")
-    }
+  let sync_schedule_updated = match (request.mode, request.backup.sync_config) {
+    (ReplaceAll, Some(sc)) => reconcile_sync_schedule(sc, warnings)
+    _ => false
   }
 
-  // Phase 5: Hydrate child PubAgent/TownAgent/CountryAgent actors
-  let mut background_hydration_queued = false
-  let pending_pubs_count = self.pending_pub_hydrations.length()
-  let pending_countries_count = self.pending_country_rebuilds.length()
-  if pending_pubs_count <= SYNC_HYDRATE_PUB_THRESHOLD &&
-    pending_countries_count <= SYNC_HYDRATE_COUNTRY_THRESHOLD {
+  // Hydrate child PubAgent/TownAgent/CountryAgent actors synchronously for small deltas,
+  // or queue background hydration for large restores (or partial failures)
+  if self.pending_pub_hydrations.length() <= SYNC_HYDRATE_PUB_THRESHOLD &&
+    self.pending_country_rebuilds.length() <= SYNC_HYDRATE_COUNTRY_THRESHOLD {
     let pub_ids : Array[String] = []
     for id, _ in self.pending_pub_hydrations {
       pub_ids.push(id)
     }
     for id in pub_ids {
-      match self.hydrate_single_pub(id, actor) {
-        Ok(_) => ()
-        Err(e) => warnings.push("PubAgent '\{id}' hydration deferred: \{repr(e)}")
+      if self.hydrate_single_pub(id, actor) is Err(e) {
+        warnings.push("PubAgent '\{id}' hydration deferred: \{repr(e)}")
       }
     }
     let country_pairs : Array[(String, String)] = []
@@ -561,58 +643,27 @@ pub async fn CatalogAgent::restore_backup(
     }
     for pair in country_pairs {
       let (ck, cn) = pair
-      match self.rebuild_single_country_hierarchy(ck, cn) {
-        Ok(_) => ()
-        Err(e) =>
-          warnings.push("CountryAgent '\{ck}' rebuild deferred: \{repr(e)}")
+      if self.rebuild_single_country_hierarchy(ck, cn) is Err(e) {
+        warnings.push("CountryAgent '\{ck}' rebuild deferred: \{repr(e)}")
       }
     }
-    if !self.pending_pub_hydrations.is_empty() ||
-      !self.pending_country_rebuilds.is_empty() {
-      background_hydration_queued = true
-      try {
-        CatalogAgentClient::scoped(client => {
-          let now = @systemClock.now()
-          client.schedule_hydrate_backup_batch(
-            @systemClock.Instant::{ seconds: now.seconds + 1L, nanoseconds: 0 },
-            cur_gen,
-            actor,
-          )
-        })
-      } catch {
-        err if @asyncCore.is_being_cancelled() => raise err
-        err =>
-          warnings.push(
-            "Background hydration scheduling failed (will hydrate on demand): \{repr(err)}",
-          )
-      }
-    }
-  } else {
-    background_hydration_queued = true
-    try {
-      CatalogAgentClient::scoped(client => {
-        let now = @systemClock.now()
-        client.schedule_hydrate_backup_batch(
-          @systemClock.Instant::{ seconds: now.seconds + 1L, nanoseconds: 0 },
-          cur_gen,
-          actor,
-        )
-      })
-    } catch {
-      err if @asyncCore.is_being_cancelled() => raise err
-      err =>
-        warnings.push(
-          "Background hydration scheduling failed (will hydrate on demand): \{repr(err)}",
-        )
+  }
+  let has_remaining = !self.pending_pub_hydrations.is_empty() ||
+    !self.pending_country_rebuilds.is_empty()
+  if has_remaining {
+    if schedule_hydration_batch(cur_gen, actor, 1L) is Err(err_str) {
+      warnings.push(
+        "Background hydration scheduling failed (will hydrate on demand): \{err_str}",
+      )
     }
   }
 
   Ok({
-    places_restored: clean_places.length(),
-    places_removed,
-    tombstones_restored: clean_tombstones.length(),
+    places_restored: validated.places.length(),
+    places_removed: plan.places_removed,
+    tombstones_restored: validated.tombstones.length(),
     sync_schedule_updated,
-    background_hydration_queued,
+    background_hydration_queued: has_remaining,
     warnings,
   })
 }
@@ -700,19 +751,7 @@ pub async fn CatalogAgent::hydrate_backup_batch(
         }
         backoff
       }
-      try {
-        CatalogAgentClient::scoped(client => {
-          let now = @systemClock.now()
-          client.schedule_hydrate_backup_batch(
-            @systemClock.Instant::{ seconds: now.seconds + delay, nanoseconds: 0 },
-            expected_generation,
-            actor,
-          )
-        })
-      } catch {
-        err if @asyncCore.is_being_cancelled() => raise err
-        _ => ()
-      }
+      let _ = schedule_hydration_batch(expected_generation, actor, delay)
     }
   }
   Ok(())

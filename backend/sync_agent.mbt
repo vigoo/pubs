@@ -51,20 +51,51 @@ pub async fn fetch_and_parse_untappd_rss(
 }
 
 ///|
-/// Convert parsed Untappd CSV/RSS venues into `Place` records.
-/// Matches against existing active venues (by name+city+country, or unique name when
-/// city/country are absent in RSS) so new check-ins merge cleanly into existing
-/// `google:...` / `manual:...` entities instead of creating duplicates.
-pub fn untappd_venues_to_places(
-  venues : Array[@untappd.ParsedUntappdVenue],
-  existing_places : Map[String, Place],
-) -> Array[Place] {
-  // Build lookup indexes of active venues (primary) and Ignored venues (secondary,
-  // so Untappd CSV/RSS sync never resurrects an editor-Ignored venue as a duplicate Inbox pub).
-  let by_full_key : Map[String, String] = Map([])
-  let by_name_only : Map[String, Array[String]] = Map([])
-  let ignored_by_full_key : Map[String, String] = Map([])
-  let ignored_by_name_only : Map[String, Array[String]] = Map([])
+/// Single-tier lookup index (used for both active and `Ignored` venue tiers).
+priv struct VenueTierIndex {
+  by_full_key : Map[String, String]
+  by_name_only : Map[String, Array[String]]
+}
+
+///|
+fn VenueTierIndex::new() -> VenueTierIndex {
+  { by_full_key: Map([]), by_name_only: Map([]) }
+}
+
+///|
+fn VenueTierIndex::insert(
+  self : Self,
+  pid : String,
+  ns : String,
+  cs : String,
+  cos : String,
+) -> Unit {
+  if !cs.is_empty() || !cos.is_empty() {
+    let fk = "\{ns}|\{cs}|\{cos}"
+    if !self.by_full_key.contains(fk) {
+      self.by_full_key[fk] = pid
+    }
+  }
+  match self.by_name_only.get(ns) {
+    Some(arr) => arr.push(pid)
+    None => self.by_name_only[ns] = [pid]
+  }
+}
+
+///|
+/// Two-tier index over existing active (primary) and `Ignored` (secondary) venues
+/// so Untappd sync merges into existing entities and never resurrects ignored venues.
+priv struct VenueIndex {
+  active : VenueTierIndex
+  ignored : VenueTierIndex
+}
+
+///|
+fn VenueIndex::build(existing_places : Map[String, Place]) -> VenueIndex {
+  let idx : VenueIndex = {
+    active: VenueTierIndex::new(),
+    ignored: VenueTierIndex::new(),
+  }
   for pid, p in existing_places {
     if p.status == Deleted {
       continue
@@ -76,62 +107,136 @@ pub fn untappd_venues_to_places(
     let cs = slug_key(p.city.unwrap_or(""))
     let cos = slug_key(@domain.normalize_country(p.country.unwrap_or("")))
     if is_active_place(p) {
-      if !cs.is_empty() || !cos.is_empty() {
-        let fk = "\{ns}|\{cs}|\{cos}"
-        if !by_full_key.contains(fk) {
-          by_full_key[fk] = pid
-        }
-      }
-      match by_name_only.get(ns) {
-        Some(arr) => arr.push(pid)
-        None => by_name_only[ns] = [pid]
-      }
+      idx.active.insert(pid, ns, cs, cos)
     } else if p.status == Ignored {
-      if !cs.is_empty() || !cos.is_empty() {
-        let fk = "\{ns}|\{cs}|\{cos}"
-        if !ignored_by_full_key.contains(fk) {
-          ignored_by_full_key[fk] = pid
-        }
-      }
-      match ignored_by_name_only.get(ns) {
-        Some(arr) => arr.push(pid)
-        None => ignored_by_name_only[ns] = [pid]
-      }
+      idx.ignored.insert(pid, ns, cs, cos)
     }
   }
+  idx
+}
 
-  // Coalesce multiple parsed venues resolving to the same target ID in one pass
+///|
+fn VenueIndex::resolve_id(self : Self, v : @untappd.ParsedUntappdVenue) -> String {
+  let ns = slug_key(v.name)
+  let cs = slug_key(v.city.unwrap_or(""))
+  let cos = slug_key(@domain.normalize_country(v.country.unwrap_or("")))
+  if !cs.is_empty() || !cos.is_empty() {
+    let fk = "\{ns}|\{cs}|\{cos}"
+    first_some(self.active.by_full_key.get(fk), self.ignored.by_full_key.get(fk)).unwrap_or(
+      v.id,
+    )
+  } else {
+    // RSS feed omits city/country: match active venue if unambiguous, else ignored venue
+    match self.active.by_name_only.get(ns) {
+      Some(ids) if ids.length() == 1 => ids[0]
+      Some(_) => v.id
+      None =>
+        match self.ignored.by_name_only.get(ns) {
+          Some(ids) if ids.length() == 1 => ids[0]
+          _ => v.id
+        }
+    }
+  }
+}
+
+///|
+fn merge_untappd_venue_into_place(
+  cur : Place,
+  v : @untappd.ParsedUntappdVenue,
+  beers : Array[BeerCheckin],
+  loc : GeoPoint?,
+) -> Place {
+  let bm = merge_beer_checkins(
+    cur.untappd_beers,
+    beers,
+    cur.untappd_unique_beers,
+    0,
+    cur.untappd_avg_rating,
+    None,
+  )
+  let merged_sources = cur.sources.copy()
+  if !merged_sources.contains(Untappd) {
+    merged_sources.push(Untappd)
+  }
+  let merged_photos = cur.photos.copy()
+  for ph in v.photos {
+    if !merged_photos.contains(ph) && merged_photos.length() < 8 {
+      merged_photos.push(ph)
+    }
+  }
+  {
+    ..cur,
+    sources: merged_sources,
+    location: first_some(cur.location, loc),
+    city: first_some(cur.city, v.city),
+    country: first_some(cur.country, v.country),
+    untappd_beers: bm.beers,
+    untappd_checkin_count: cur.untappd_checkin_count + bm.added,
+    untappd_unique_beers: bm.unique_beers,
+    untappd_avg_rating: bm.avg_rating,
+    photos: merged_photos,
+    first_seen: min_opt_str(cur.first_seen, v.first_seen),
+    last_seen: max_opt_str(cur.last_seen, v.last_seen),
+  }
+}
+
+///|
+fn new_place_from_untappd_venue(
+  resolved_id : String,
+  v : @untappd.ParsedUntappdVenue,
+  beers : Array[BeerCheckin],
+  loc : GeoPoint?,
+) -> Place {
+  {
+    id: resolved_id,
+    status: Inbox,
+    name: v.name,
+    category: CraftBeer,
+    relevance_score: 50 +
+    (if beers.length() > 5 { 20 } else { beers.length() * 4 }),
+    sources: [Untappd],
+    city: v.city,
+    country: v.country,
+    address: None,
+    location: loc,
+    google_place_id: None,
+    google_maps_uri: None,
+    google_primary_type: None,
+    google_types: [],
+    business_status: Some("OPERATIONAL"),
+    website: None,
+    visit_count: 0,
+    first_seen: v.first_seen,
+    last_seen: v.last_seen,
+    total_duration_minutes: 0.0,
+    untappd_checkin_count: beers.length(),
+    untappd_unique_beers: v.unique_beers,
+    untappd_avg_rating: v.avg_rating,
+    untappd_beers: beers,
+    exposure_mentions: [],
+    photos: v.photos,
+    flags: [],
+    notes: None,
+    manually_edited: false,
+  }
+}
+
+///|
+/// Convert parsed Untappd CSV/RSS venues into `Place` records.
+/// Matches against existing active venues (by name+city+country, or unique name when
+/// city/country are absent in RSS) so new check-ins merge cleanly into existing
+/// `google:...` / `manual:...` entities instead of creating duplicates.
+pub fn untappd_venues_to_places(
+  venues : Array[@untappd.ParsedUntappdVenue],
+  existing_places : Map[String, Place],
+) -> Array[Place] {
+  let index = VenueIndex::build(existing_places)
   let resolved_map : Map[String, Place] = Map([])
   let resolved_order : Array[String] = []
   for v in venues {
-    let ns = slug_key(v.name)
-    let cs = slug_key(v.city.unwrap_or(""))
-    let cos = slug_key(@domain.normalize_country(v.country.unwrap_or("")))
-    let resolved_id = if !cs.is_empty() || !cos.is_empty() {
-      let fk = "\{ns}|\{cs}|\{cos}"
-      match by_full_key.get(fk) {
-        Some(existing_id) => existing_id
-        None =>
-          match ignored_by_full_key.get(fk) {
-            Some(ignored_id) => ignored_id
-            None => v.id
-          }
-      }
-    } else {
-      // RSS feed omits city/country: match active venue if unambiguous, else ignored venue
-      match by_name_only.get(ns) {
-        Some(ids) if ids.length() == 1 => ids[0]
-        Some(_) => v.id
-        None =>
-          match ignored_by_name_only.get(ns) {
-            Some(ids) if ids.length() == 1 => ids[0]
-            _ => v.id
-          }
-      }
-    }
-    let beers : Array[BeerCheckin] = []
-    for b in v.checkins {
-      beers.push({
+    let resolved_id = index.resolve_id(v)
+    let beers : Array[BeerCheckin] = v.checkins.map(fn(b) {
+      {
         checkin_id: b.checkin_id,
         beer_name: b.beer_name,
         brewery_name: b.brewery_name,
@@ -142,141 +247,20 @@ pub fn untappd_venues_to_places(
         created_at: b.created_at,
         checkin_url: b.checkin_url,
         photo_url: b.photo_url,
-      })
-    }
+      }
+    })
     let loc : GeoPoint? = match (v.lat, v.lng) {
       (Some(la), Some(lo)) if is_valid_coords(la, lo) =>
         Some({ lat: la, lng: lo })
       _ => None
     }
-    let existing = match resolved_map.get(resolved_id) {
-      Some(already) => Some(already)
-      None => existing_places.get(resolved_id)
-    }
-    let place : Place = match existing {
-      Some(cur) => {
-        // Carry forward existing metadata & merge additive Untappd checkins
-        let merged_beers = cur.untappd_beers.copy()
-        let seen : Map[String, Bool] = Map([])
-        for b in merged_beers {
-          let k = if !b.checkin_id.is_empty() {
-            b.checkin_id
-          } else {
-            "\{b.beer_name.to_lower()}|\{b.brewery_name.to_lower()}|\{b.created_at}"
-          }
-          seen[k] = true
-        }
-        let mut added = 0
-        for b in beers {
-          let k = if !b.checkin_id.is_empty() {
-            b.checkin_id
-          } else {
-            "\{b.beer_name.to_lower()}|\{b.brewery_name.to_lower()}|\{b.created_at}"
-          }
-          if !seen.contains(k) {
-            seen[k] = true
-            merged_beers.push(b)
-            added += 1
-          }
-        }
-        let merged_sources = cur.sources.copy()
-        if !merged_sources.contains(Untappd) {
-          merged_sources.push(Untappd)
-        }
-        let merged_photos = cur.photos.copy()
-        for ph in v.photos {
-          if !merged_photos.contains(ph) && merged_photos.length() < 8 {
-            merged_photos.push(ph)
-          }
-        }
-        let unique_keys : Map[String, Bool] = Map([])
-        let mut r_sum = 0.0
-        let mut r_cnt = 0
-        for b in merged_beers {
-          if !b.beer_name.is_empty() {
-            unique_keys["\{b.beer_name.to_lower()}|\{b.brewery_name.to_lower()}"] = true
-          }
-          if b.rating is Some(r) && !r.is_nan() && !r.is_inf() && r > 0.0 && r <= 5.0 {
-            r_sum += r
-            r_cnt += 1
-          }
-        }
-        let next_unique = if unique_keys.length() > cur.untappd_unique_beers {
-          unique_keys.length()
-        } else {
-          cur.untappd_unique_beers
-        }
-        let next_avg = if r_cnt > 0 {
-          Some(r_sum / r_cnt.to_double())
-        } else {
-          cur.untappd_avg_rating
-        }
-        let next_last = match (cur.last_seen, v.last_seen) {
-          (Some(a), Some(b)) => if b > a { Some(b) } else { Some(a) }
-          (None, Some(b)) => Some(b)
-          (a, None) => a
-        }
-        let next_first = match (cur.first_seen, v.first_seen) {
-          (Some(a), Some(b)) => if b < a { Some(b) } else { Some(a) }
-          (None, Some(b)) => Some(b)
-          (a, None) => a
-        }
-        {
-          ..cur,
-          sources: merged_sources,
-          location: match cur.location {
-            Some(l) => Some(l)
-            None => loc
-          },
-          city: match cur.city {
-            Some(c) => Some(c)
-            None => v.city
-          },
-          country: match cur.country {
-            Some(c) => Some(c)
-            None => v.country
-          },
-          untappd_beers: merged_beers,
-          untappd_checkin_count: cur.untappd_checkin_count + added,
-          untappd_unique_beers: next_unique,
-          untappd_avg_rating: next_avg,
-          photos: merged_photos,
-          first_seen: next_first,
-          last_seen: next_last,
-        }
-      }
-      None =>
-        {
-          id: resolved_id,
-          status: Inbox,
-          name: v.name,
-          category: CraftBeer,
-          relevance_score: 50 + (if beers.length() > 5 { 20 } else { beers.length() * 4 }),
-          sources: [Untappd],
-          city: v.city,
-          country: v.country,
-          address: None,
-          location: loc,
-          google_place_id: None,
-          google_maps_uri: None,
-          google_primary_type: None,
-          google_types: [],
-          business_status: Some("OPERATIONAL"),
-          website: None,
-          visit_count: 0,
-          first_seen: v.first_seen,
-          last_seen: v.last_seen,
-          total_duration_minutes: 0.0,
-          untappd_checkin_count: beers.length(),
-          untappd_unique_beers: v.unique_beers,
-          untappd_avg_rating: v.avg_rating,
-          untappd_beers: beers,
-          exposure_mentions: [],
-          photos: v.photos,
-          flags: [],
-          notes: None,
-          manually_edited: false,
-        }
+    let existing = first_some(
+      resolved_map.get(resolved_id),
+      existing_places.get(resolved_id),
+    )
+    let place = match existing {
+      Some(cur) => merge_untappd_venue_into_place(cur, v, beers, loc)
+      None => new_place_from_untappd_venue(resolved_id, v, beers, loc)
     }
     if !resolved_map.contains(resolved_id) {
       resolved_order.push(resolved_id)
