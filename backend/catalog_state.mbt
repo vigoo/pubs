@@ -150,11 +150,8 @@ fn TombstoneIndex::is_place_blocked(
       if slug_key(ts.name) == ns {
         let ts_locationless = slug_key(ts.city.unwrap_or("")).is_empty() &&
           slug_key(@domain.normalize_country(ts.country.unwrap_or(""))).is_empty()
-        if incoming_locationless &&
-          (entry_has_name_blocking(ts) || ts_locationless) {
-          return true
-        }
-        if ts_locationless {
+        if ts_locationless ||
+          (incoming_locationless && entry_has_name_blocking(ts)) {
           return true
         }
       }
@@ -180,16 +177,32 @@ fn TombstoneIndex::clear_colliding_name_keys(self : Self, p : Place) -> Unit {
   let mut changed = false
   let updates : Array[(String, TombstoneEntry)] = []
   for pub_id, entry in self.entries {
-    let filtered : Array[String] = []
-    let mut entry_changed = false
+    // Match both stored `name:` keys AND synthesized normalized-country keys
+    // (so legacy/localized-country tombstones like `Italia` also clear cleanly).
+    let mut collides = false
     for ek in entry.identity_keys {
       if name_keys.contains(ek) {
-        entry_changed = true
-      } else {
-        filtered.push(ek)
+        collides = true
+        break
       }
     }
-    if entry_changed {
+    if !collides && entry_has_name_blocking(entry) {
+      let ns = slug_key(entry.name)
+      let cs = slug_key(entry.city.unwrap_or(""))
+      let cos = slug_key(@domain.normalize_country(entry.country.unwrap_or("")))
+      if !ns.is_empty() && (!cs.is_empty() || !cos.is_empty()) {
+        if name_keys.contains("name:\{ns}|\{cs}|\{cos}") {
+          collides = true
+        }
+      }
+    }
+    if collides {
+      let filtered : Array[String] = []
+      for ek in entry.identity_keys {
+        if !ek.has_prefix("name:") {
+          filtered.push(ek)
+        }
+      }
       changed = true
       updates.push((pub_id, { ..entry, identity_keys: filtered }))
     }

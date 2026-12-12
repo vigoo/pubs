@@ -9,16 +9,12 @@ const PLACES_DETAILS_FIELD_MASK : String = "id,displayName,formattedAddress,loca
 
 ///|
 fn map_gp_error(label : String, err : @gp.ApiError) -> String raise {
+  @asyncCore.check_cancellation()
   match err {
-    @gp.ApiError::Transport(@runtime.TransportError::Cancelled) => {
-      @asyncCore.check_cancellation()
+    @gp.ApiError::Transport(@runtime.TransportError::Cancelled) =>
       "\{label} request cancelled"
-    }
     @gp.ApiError::Api(status~, ..) => "\{label} API returned HTTP \{status}"
-    @gp.ApiError::Transport(e) => {
-      @asyncCore.check_cancellation()
-      "\{label} transport error: \{repr(e)}"
-    }
+    @gp.ApiError::Transport(e) => "\{label} transport error: \{repr(e)}"
     @gp.ApiError::Decode(message~, ..) => "\{label} decode error: \{message}"
     @gp.ApiError::InvalidParam(message~, ..) =>
       "\{label} parameter error: \{message}"

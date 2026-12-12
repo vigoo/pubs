@@ -187,13 +187,22 @@ fn new_place_from_untappd_venue(
   beers : Array[BeerCheckin],
   loc : GeoPoint?,
 ) -> Place {
+  let capped_beers : Array[BeerCheckin] = if beers.length() <= 2000 {
+    beers
+  } else {
+    let out : Array[BeerCheckin] = []
+    for i = 0; i < 2000; i = i + 1 {
+      out.push(beers[i])
+    }
+    out
+  }
   {
     id: resolved_id,
     status: Inbox,
     name: v.name,
     category: CraftBeer,
     relevance_score: 50 +
-    (if beers.length() > 5 { 20 } else { beers.length() * 4 }),
+    (if capped_beers.length() > 5 { 20 } else { capped_beers.length() * 4 }),
     sources: [Untappd],
     city: v.city,
     country: v.country,
@@ -209,10 +218,10 @@ fn new_place_from_untappd_venue(
     first_seen: v.first_seen,
     last_seen: v.last_seen,
     total_duration_minutes: 0.0,
-    untappd_checkin_count: beers.length(),
+    untappd_checkin_count: capped_beers.length(),
     untappd_unique_beers: v.unique_beers,
     untappd_avg_rating: v.avg_rating,
-    untappd_beers: beers,
+    untappd_beers: capped_beers,
     exposure_mentions: [],
     photos: v.photos,
     flags: [],

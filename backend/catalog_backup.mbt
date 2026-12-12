@@ -68,6 +68,7 @@ async fn CatalogAgent::hydrate_single_pub(
   id : String,
   actor : String,
 ) -> Result[Unit, ApiError] {
+  let gen_before = self.hydration.generation()
   let (place_opt, tombstone_opt) : (Place?, TombstoneEntry?) = match
     self.places.get(id) {
     Some(p) => (Some(p), None)
@@ -93,7 +94,9 @@ async fn CatalogAgent::hydrate_single_pub(
   }
   match rpc_res {
     Ok(_) => {
-      self.hydration.mark_pub_done(id)
+      if self.hydration.is_current(gen_before) {
+        self.hydration.mark_pub_done(id)
+      }
       Ok(())
     }
     Err(e) => Err(e)
@@ -676,7 +679,11 @@ pub async fn CatalogAgent::hydrate_backup_batch(
     if !self.hydration.is_current(expected_generation) {
       return Ok(())
     }
-    if self.hydrate_single_pub(id, actor) is Ok(_) {
+    let res = self.hydrate_single_pub(id, actor)
+    if !self.hydration.is_current(expected_generation) {
+      return Ok(())
+    }
+    if res is Ok(_) {
       did_work = true
     } else {
       // Rotate failed ID to the back so permanently failing pubs cannot saturate the queue head.
@@ -689,11 +696,14 @@ pub async fn CatalogAgent::hydrate_backup_batch(
       return Ok(())
     }
     let (ck, cn) = pair
-    if self.rebuild_single_country_hierarchy(
-        @domain.CountryKey::from_raw(ck),
-        cn,
-      )
-      is Ok(_) {
+    let res = self.rebuild_single_country_hierarchy(
+      @domain.CountryKey::from_raw(ck),
+      cn,
+    )
+    if !self.hydration.is_current(expected_generation) {
+      return Ok(())
+    }
+    if res is Ok(_) {
       did_work = true
     } else {
       self.hydration.rotate_failed_country(ck)

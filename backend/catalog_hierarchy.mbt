@@ -89,6 +89,7 @@ async fn CatalogAgent::rebuild_single_country_hierarchy(
   ck : @domain.CountryKey,
   cn : String,
 ) -> Result[Unit, ApiError] {
+  let gen_before = self.hydration.generation()
   let ck_str = ck.as_str()
   let desired_towns : Map[String, (String, Array[PubSummary])] = Map([])
   for _, p in self.places {
@@ -171,7 +172,9 @@ async fn CatalogAgent::rebuild_single_country_hierarchy(
   }
   match country_res {
     Ok(_) => {
-      self.hydration.mark_country_done(ck_str)
+      if self.hydration.is_current(gen_before) {
+        self.hydration.mark_country_done(ck_str)
+      }
       Ok(())
     }
     Err(e) => Err(e)

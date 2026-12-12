@@ -293,16 +293,8 @@ fn merge_imported_place(
     incoming.untappd_unique_beers,
     existing.untappd_avg_rating,
     incoming.untappd_avg_rating,
+    max_beers=MAX_MERGED_BEERS,
   )
-  let capped_beers : Array[BeerCheckin] = if bm.beers.length() <= MAX_MERGED_BEERS {
-    bm.beers
-  } else {
-    let trimmed : Array[BeerCheckin] = []
-    for i = 0; i < MAX_MERGED_BEERS; i = i + 1 {
-      trimmed.push(bm.beers[i])
-    }
-    trimmed
-  }
   let merged_sources = existing.sources.copy()
   for src in incoming.sources {
     if merged_sources.length() >= 8 {
@@ -397,7 +389,7 @@ fn merge_imported_place(
   let merged : Place = {
     ..base,
     sources: merged_sources,
-    untappd_beers: capped_beers,
+    untappd_beers: bm.beers,
     untappd_checkin_count: next_checkins,
     untappd_unique_beers: bm.unique_beers,
     untappd_avg_rating: bm.avg_rating,

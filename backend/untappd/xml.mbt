@@ -192,12 +192,33 @@ fn extract_xml_tag_chars(block : Array[Char], tag : String) -> String? {
 /// Extract `<enclosure ... url="..." />` or `url='...'`, strictly bounded to the `<enclosure>` tag.
 fn extract_enclosure_url_chars(block : Array[Char]) -> String? {
   let needle = "<enclosure".to_array()
-  let start = match find_in_chars(block, needle, 0) {
-    Some(s) => s
-    None => return None
+  let n = block.length()
+  let mut search_from = 0
+  let mut start = -1
+  for ;; {
+    match find_in_chars(block, needle, search_from) {
+      Some(s) => {
+        let after = s + needle.length()
+        if after >= n {
+          return None
+        }
+        let ch = block[after]
+        if ch == ' ' ||
+          ch == '\t' ||
+          ch == '\n' ||
+          ch == '\r' ||
+          ch == '>' ||
+          ch == '/' {
+          start = s
+          break
+        }
+        search_from = after
+      }
+      None => return None
+    }
   }
   let mut gt = -1
-  for j = start + needle.length(); j < block.length(); j = j + 1 {
+  for j = start + needle.length(); j < n; j = j + 1 {
     if block[j] == '>' {
       gt = j
       break

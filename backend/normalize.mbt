@@ -332,7 +332,8 @@ pub(all) struct BeerMergeResult {
 
 ///|
 /// Merge incoming Untappd `BeerCheckin`s onto an existing list with deduplication,
-/// monotonic unique-beer count, and recomputed average rating.
+/// enforcing `max_beers` before counting `added`, and computing monotonic unique-beer
+/// count and average rating over the stored capped list.
 pub fn merge_beer_checkins(
   existing : Array[BeerCheckin],
   incoming : Array[BeerCheckin],
@@ -340,14 +341,22 @@ pub fn merge_beer_checkins(
   incoming_unique : Int,
   existing_avg : Double?,
   incoming_avg : Double?,
+  max_beers~ : Int = 2000,
 ) -> BeerMergeResult {
-  let merged = existing.copy()
+  let merged : Array[BeerCheckin] = []
   let seen : Map[String, Bool] = Map([])
-  for b in merged {
+  for b in existing {
+    if merged.length() >= max_beers {
+      break
+    }
     seen[checkin_dedup_key(b)] = true
+    merged.push(b)
   }
   let mut added = 0
   for b in incoming {
+    if merged.length() >= max_beers {
+      break
+    }
     let dk = checkin_dedup_key(b)
     if !seen.contains(dk) {
       seen[dk] = true
@@ -400,6 +409,9 @@ pub fn apply_place_patch(
       if t.is_empty() {
         return Err(Validation("Venue name cannot be empty"))
       }
+      if t.length() > 300 {
+        return Err(Validation("Venue name exceeds 300 characters"))
+      }
       t
     }
     None => p.name
@@ -429,17 +441,22 @@ pub fn apply_place_patch(
         return Err(Validation("Invalid WGS84 coordinates"))
       }
   }
-  let apply_str_patch = fn(cur : String?, sp : StringPatch) -> String? {
+  let apply_str_patch = fn(
+    cur : String?,
+    sp : StringPatch,
+    max_len : Int,
+  ) -> String? {
     match sp {
       Keep => cur
       Clear => None
       Set(s) => {
-        let t = s.trim().to_owned()
+        let t = @domain.trim_truncate(s, max_len)
         if t.is_empty() { None } else { Some(t) }
       }
     }
   }
-  let next_bs = match apply_str_patch(p.business_status, patch.business_status) {
+  let next_bs = match
+    apply_str_patch(p.business_status, patch.business_status, 64) {
     Some(bs) => Some(bs.to_upper())
     None => None
   }
@@ -452,14 +469,14 @@ pub fn apply_place_patch(
     name: next_name,
     category: patch.category.unwrap_or(p.category),
     status: patch.status.unwrap_or(p.status),
-    city: apply_str_patch(p.city, patch.city),
-    country: apply_str_patch(p.country, patch.country),
-    address: apply_str_patch(p.address, patch.address),
+    city: apply_str_patch(p.city, patch.city, 150),
+    country: apply_str_patch(p.country, patch.country, 150),
+    address: apply_str_patch(p.address, patch.address, 500),
     location: next_location,
     website: next_website,
     business_status: next_bs,
     flags: next_flags,
-    notes: apply_str_patch(p.notes, patch.notes),
+    notes: apply_str_patch(p.notes, patch.notes, 10000),
     manually_edited: if mark_manual { true } else { p.manually_edited },
   })
 }
