@@ -2,17 +2,12 @@
 /// Bounded WASI HTTP Preview 3 transport adapter bridging Golem's `wasi:http@0.3.0`
 /// bindings into `vigoo/openapi_client_runtime/transport/wasi_http_p3` for all
 /// OpenAPI-generated backend clients (`GooglePlacesClient`, `GeminiClient`,
-/// `OpenAiClient`, `AnthropicClient`), plus a shared `http_get_text` helper for
-/// non-OpenAPI XML feeds (Untappd RSS).
+/// `OpenAiClient`, `AnthropicClient`) and `SyncAgent`'s `http_get_text` helper.
 ///
-/// Guarantees:
-/// - RFC 9110 header name/value validation and strict authority/path validation
-/// - Real WASI `RequestOptions` timeouts (`connect`, `first-byte`, `between-bytes`) with safe cleanup
-/// - Accurate WASI `ErrorCode` timeout classification (`WasiP3Error::Timeout`)
-/// - Safe WASI resource lifecycle (`options`/`request` dropped on pre-send error, `Fields` dropped after `copy_all`, `incoming` dropped before `completed` via LIFO defer)
-/// - Cooperative cancellation propagation (`@asyncCore.check_cancellation()`)
-/// - Overflow-safe response byte cap (`DEFAULT_MAX_HTTP_RESPONSE_BYTES = 2 MiB`)
-/// - 4xx/5xx status preservation if upstream closes request body stream early.
+/// URL parsing, RFC 9110 header validation, hop-by-hop stripping, and ms->ns timeout
+/// conversion are delegated to `WasiHttpP3Transport`; this module only bridges the
+/// component-owned `golem_sdk/http` WASI Preview 3 resources, stream/future LIFO
+/// drop lifecycle, 2 MiB response byte cap, and cooperative cancellation.
 
 ///|
 const DEFAULT_MAX_HTTP_RESPONSE_BYTES : Int = 2_097_152
@@ -27,37 +22,13 @@ const DEFAULT_FIRST_BYTE_TIMEOUT_MS : UInt64 = 45_000UL
 const DEFAULT_BETWEEN_BYTES_TIMEOUT_MS : UInt64 = 15_000UL
 
 ///|
-const RSS_FIRST_BYTE_TIMEOUT_NS : UInt64 = 20_000_000_000UL
+const RSS_FIRST_BYTE_TIMEOUT_MS : UInt64 = 20_000UL
 
 ///|
-fn is_valid_header_value_bytes(raw : Bytes) -> Bool {
-  for i = 0; i < raw.length(); i = i + 1 {
-    let b = raw[i].to_int()
-    // Reject NUL, CR, LF, other ASCII controls (except HTAB 0x09), and DEL (0x7F)
-    if (b < 0x20 && b != 0x09) || b == 0x7F {
-      return false
-    }
-  }
-  true
-}
-
-///|
-fn is_valid_request_path(path : String) -> Bool {
-  if path.is_empty() || !path.has_prefix("/") {
-    return false
-  }
-  for i = 0; i < path.length(); i = i + 1 {
-    let c = path.code_unit_at(i).to_int()
-    if c <= 0x20 || c == 0x7F || c == 0x23 || c == 0x5C {
-      // Reject whitespace, controls, '#', and '\'
-      return false
-    }
-  }
-  true
-}
-
-///|
-fn map_wasi_error_code(err : @http.ErrorCode, context : String) -> @wasiP3.WasiP3Error {
+fn map_wasi_error_code(
+  err : @http.ErrorCode,
+  context : String,
+) -> @wasiP3.WasiP3Error {
   match err {
     DnsTimeout
     | ConnectionTimeout
@@ -117,8 +88,8 @@ fn copy_and_drop_fields(fields : @http.Fields) -> Array[(String, Bytes)] {
 }
 
 ///|
-/// Core bounded WASI HTTP Preview 3 request executor shared by `wasi_p3_transport()`
-/// and `http_get_text`.
+/// Core bounded WASI HTTP Preview 3 executor bridging `WasiP3Request` to Golem's
+/// `wasi:http@0.3.0` (`golem_sdk/http`) bindings with safe LIFO resource cleanup.
 #warnings("-cancellable_defer")
 async fn execute_wasi_p3(
   req : @wasiP3.WasiP3Request,
@@ -127,23 +98,9 @@ async fn execute_wasi_p3(
   if max_bytes <= 0 {
     raise @wasiP3.WasiP3Error::Protocol("HTTP max_bytes must be positive")
   }
-  if !@runtime.is_valid_authority(req.authority) {
-    raise @wasiP3.WasiP3Error::InvalidUrl("Invalid HTTP authority")
-  }
-  if !is_valid_request_path(req.path_with_query) {
-    raise @wasiP3.WasiP3Error::InvalidUrl("Invalid HTTP request path")
-  }
-  let hdr_list : Array[(String, FixedArray[Byte])] = []
-  for pair in req.headers {
-    let (k, v) = pair
-    if !@runtime.is_valid_http_token(k) {
-      raise @wasiP3.WasiP3Error::Header("Invalid HTTP header name")
-    }
-    if !is_valid_header_value_bytes(v) {
-      raise @wasiP3.WasiP3Error::Header("Invalid HTTP header value")
-    }
-    hdr_list.push((k, Bytes::to_fixedarray(v)))
-  }
+  let hdr_list : Array[(String, FixedArray[Byte])] = req.headers.map(pair => {
+    (pair.0, Bytes::to_fixedarray(pair.1))
+  })
   let headers = match @http.Fields::from_list(hdr_list) {
     Ok(h) => h
     Err(_) =>
@@ -342,7 +299,7 @@ pub fn wasi_p3_transport(
 }
 
 ///|
-/// Send an HTTP(S) GET request and return `(status_code, utf8_body)`.
+/// Send an HTTP(S) GET request via `WasiHttpP3Transport` and return `(status_code, utf8_body)`.
 /// Used by `SyncAgent` for non-OpenAPI Untappd personal RSS XML feeds.
 /// Propagates cooperative cancellation so scheduled ticks never record a
 /// cancellation as a network failure.
@@ -353,52 +310,34 @@ pub async fn http_get_text(
   extra_headers : Array[(String, String)],
   max_bytes~ : Int = DEFAULT_MAX_HTTP_RESPONSE_BYTES,
 ) -> Result[(Int, String), String] {
-  let hdrs : Array[(String, Bytes)] = []
+  if !path.has_prefix("/") {
+    return Err("HTTP path must start with '/'")
+  }
+  let scheme = if is_https { "https" } else { "http" }
+  let req = @runtime.Request::new(
+    http_method="GET",
+    url="\{scheme}://\{authority}\{path}",
+  )
   for pair in extra_headers {
-    let (k, v) = pair
-    if !@runtime.is_valid_http_token(k) || !@runtime.is_valid_header_value(v) {
-      return Err("Invalid HTTP header")
-    }
-    hdrs.push((k, @utf8.encode(v[:])))
+    let _ = req.with_header(pair.0, pair.1)
   }
-  let req : @wasiP3.WasiP3Request = {
-    http_method: Get,
-    scheme: if is_https { Https } else { Http },
-    authority,
-    path_with_query: path,
-    headers: hdrs,
-    body: None,
-    connect_timeout_ns: Some(DEFAULT_CONNECT_TIMEOUT_MS * 1_000_000UL),
-    first_byte_timeout_ns: Some(RSS_FIRST_BYTE_TIMEOUT_NS),
-    between_bytes_timeout_ns: Some(
-      DEFAULT_BETWEEN_BYTES_TIMEOUT_MS * 1_000_000UL,
-    ),
-  }
-  let resp = execute_wasi_p3(req, max_bytes) catch {
-    @wasiP3.WasiP3Error::Cancelled => {
+  let transport = wasi_p3_transport(
+    max_bytes~,
+    first_byte_timeout_ms=RSS_FIRST_BYTE_TIMEOUT_MS,
+  )
+  let resp = transport.send(req) catch {
+    err => {
       @asyncCore.check_cancellation()
-      return Err("HTTP request cancelled")
-    }
-    @wasiP3.WasiP3Error::InvalidUrl(m) => {
-      @asyncCore.check_cancellation()
-      return Err(m)
-    }
-    @wasiP3.WasiP3Error::Network(m) => {
-      @asyncCore.check_cancellation()
-      return Err(m)
-    }
-    @wasiP3.WasiP3Error::Protocol(m) => {
-      @asyncCore.check_cancellation()
-      return Err(m)
-    }
-    @wasiP3.WasiP3Error::Header(m) => {
-      @asyncCore.check_cancellation()
-      return Err(m)
-    }
-    @wasiP3.WasiP3Error::Timeout(m) => {
-      @asyncCore.check_cancellation()
-      return Err(m)
+      return Err(
+        match err {
+          @runtime.TransportError::Timeout => "HTTP request timed out"
+          @runtime.TransportError::Cancelled => "HTTP request cancelled"
+          @runtime.TransportError::InvalidUrl(m) => m
+          @runtime.TransportError::Network(m) => m
+          @runtime.TransportError::Protocol(m) => m
+        },
+      )
     }
   }
-  Ok((resp.status.to_int(), @utf8.decode_lossy(resp.body[:])))
+  Ok((resp.status(), @utf8.decode_lossy(resp.body()[:])))
 }
