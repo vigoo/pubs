@@ -38,16 +38,12 @@ priv struct CatalogSnapshotV2 {
 #derive.mount("/api")
 #derive.mount_auth(false)
 pub struct CatalogAgent {
-  allowed_editor_emails : Array[String]
-  places : Map[String, Place]
-  tombstones : Map[String, TombstoneEntry]
-  deleted_places : Map[String, Place]
-  tombstone_by_key : Map[String, String]
-  pending_pub_hydrations : Map[String, Bool]
-  pending_country_rebuilds : Map[String, String]
-  mut hydration_generation : Int
-  mut hydration_fail_streak : Int
-  mut next_manual_seq : Int
+  priv allowed_editor_emails : Array[String]
+  priv places : Map[String, Place]
+  priv tombstones : TombstoneIndex
+  priv deleted_places : Map[String, Place]
+  priv hydration : HydrationQueue
+  priv mut next_manual_seq : Int
 }
 
 ///|
@@ -55,13 +51,9 @@ fn CatalogAgent::new(config : @config.Config[CatalogConfig]) -> CatalogAgent {
   {
     allowed_editor_emails: config.value.allowed_editor_emails,
     places: Map([]),
-    tombstones: Map([]),
+    tombstones: TombstoneIndex::new(),
     deleted_places: Map([]),
-    tombstone_by_key: Map([]),
-    pending_pub_hydrations: Map([]),
-    pending_country_rebuilds: Map([]),
-    hydration_generation: 0,
-    hydration_fail_streak: 0,
+    hydration: HydrationQueue::new(),
     next_manual_seq: 1,
   }
 }
@@ -71,11 +63,11 @@ pub impl @agents.Snapshottable for CatalogAgent with save_snapshot(self) {
   let snap : CatalogSnapshotV2 = {
     version: 2,
     places: self.places,
-    tombstones: self.tombstones,
+    tombstones: self.tombstones.entries_map(),
     deleted_places: self.deleted_places,
-    pending_pub_hydrations: self.pending_pub_hydrations,
-    pending_country_rebuilds: self.pending_country_rebuilds,
-    hydration_generation: self.hydration_generation,
+    pending_pub_hydrations: self.hydration.pending_pubs_map(),
+    pending_country_rebuilds: self.hydration.pending_countries_map(),
+    hydration_generation: self.hydration.generation(),
     next_manual_seq: self.next_manual_seq,
   }
   @utf8.encode(ToJson::to_json(snap).stringify())
@@ -120,13 +112,9 @@ pub fn CatalogAgent::load_snapshot(
       {
         allowed_editor_emails: cfg.value.allowed_editor_emails,
         places: snap.places,
-        tombstones: snap.tombstones,
+        tombstones: TombstoneIndex::from_map(snap.tombstones),
         deleted_places: Map([]),
-        tombstone_by_key: Map([]),
-        pending_pub_hydrations: Map([]),
-        pending_country_rebuilds: Map([]),
-        hydration_generation: 0,
-        hydration_fail_streak: 0,
+        hydration: HydrationQueue::new(),
         next_manual_seq: snap.next_manual_seq,
       }
     }
@@ -140,40 +128,19 @@ pub fn CatalogAgent::load_snapshot(
       {
         allowed_editor_emails: cfg.value.allowed_editor_emails,
         places: snap.places,
-        tombstones: snap.tombstones,
+        tombstones: TombstoneIndex::from_map(snap.tombstones),
         deleted_places: snap.deleted_places,
-        tombstone_by_key: Map([]),
-        pending_pub_hydrations: snap.pending_pub_hydrations,
-        pending_country_rebuilds: snap.pending_country_rebuilds,
-        hydration_generation: snap.hydration_generation,
-        hydration_fail_streak: 0,
+        hydration: HydrationQueue::from_snapshot(
+          snap.pending_pub_hydrations,
+          snap.pending_country_rebuilds,
+          snap.hydration_generation,
+        ),
         next_manual_seq: snap.next_manual_seq,
       }
     }
     other => return Err("Unsupported CatalogAgent snapshot version: \{other}")
   }
-  agent.rebuild_tombstone_index()
   Ok(agent)
-}
-
-///|
-fn CatalogAgent::rebuild_tombstone_index(self : Self) -> Unit {
-  self.tombstone_by_key.clear()
-  for pub_id, entry in self.tombstones {
-    self.tombstone_by_key[pub_id] = pub_id
-    for k in entry.identity_keys {
-      if !k.is_empty() {
-        self.tombstone_by_key[k] = pub_id
-      }
-    }
-    // Also index normalized country name key so legacy/localized tombstones match canonical countries
-    let ns = slug_key(entry.name)
-    let cs = slug_key(entry.city.unwrap_or(""))
-    let cos = slug_key(@domain.normalize_country(entry.country.unwrap_or("")))
-    if !ns.is_empty() && (!cs.is_empty() || !cos.is_empty()) {
-      self.tombstone_by_key["name:\{ns}|\{cs}|\{cos}"] = pub_id
-    }
-  }
 }
 
 ///|
@@ -181,100 +148,25 @@ fn CatalogAgent::register_tombstone(
   self : Self,
   entry : TombstoneEntry,
 ) -> Unit {
-  self.tombstones[entry.pub_id] = entry
-  self.tombstone_by_key[entry.pub_id] = entry.pub_id
-  for k in entry.identity_keys {
-    if !k.is_empty() {
-      self.tombstone_by_key[k] = entry.pub_id
-    }
-  }
+  self.tombstones.register(entry)
 }
 
 ///|
 fn CatalogAgent::unregister_tombstone(self : Self, pub_id : String) -> Unit {
-  self.tombstones.remove(pub_id)
-  // Rebuild from authoritative map so shared identity keys of other tombstones are preserved
-  self.rebuild_tombstone_index()
+  self.tombstones.unregister(pub_id)
 }
 
 ///|
 fn CatalogAgent::is_place_tombstoned(self : Self, p : Place) -> Bool {
-  if self.tombstones.contains(p.id) {
-    return true
-  }
-  // Never let another tombstone's name key block updates to an already-live venue ID
-  if self.places.contains(p.id) {
-    return false
-  }
-  for k in identity_keys_for_place(p) {
-    if self.tombstone_by_key.contains(k) {
-      return true
-    }
-  }
-  // Symmetric locationless tombstone check:
-  // 1. If incoming venue has empty city & country slugs (e.g. RSS), block if ANY tombstone shares its name slug.
-  // 2. If any tombstone has empty city & country slugs (deleted RSS venue), block incoming venue with the same name slug.
-  let ns = slug_key(p.name)
-  if !ns.is_empty() {
-    let incoming_locationless = slug_key(p.city.unwrap_or("")).is_empty() &&
-      slug_key(@domain.normalize_country(p.country.unwrap_or(""))).is_empty()
-    for _, ts in self.tombstones {
-      if slug_key(ts.name) == ns {
-        if incoming_locationless {
-          return true
-        }
-        let ts_locationless = slug_key(ts.city.unwrap_or("")).is_empty() &&
-          slug_key(@domain.normalize_country(ts.country.unwrap_or(""))).is_empty()
-        if ts_locationless {
-          return true
-        }
-      }
-    }
-  }
-  false
+  self.tombstones.is_place_blocked(p, self.places.contains(p.id))
 }
 
 ///|
-/// Strip colliding `name:...` identity keys from existing tombstones when an editor
-/// intentionally creates a new venue with the same name/city/country, while preserving
-/// the deleted venue's `pub_id`/`google:`/`exposure:` keys.
 fn CatalogAgent::clear_colliding_name_tombstones(
   self : Self,
   p : Place,
 ) -> Unit {
-  let name_keys : Array[String] = []
-  for k in identity_keys_for_place(p) {
-    if k.has_prefix("name:") {
-      name_keys.push(k)
-    }
-  }
-  if name_keys.is_empty() {
-    return
-  }
-  let mut changed = false
-  let updates : Array[(String, TombstoneEntry)] = []
-  for pub_id, entry in self.tombstones {
-    let filtered : Array[String] = []
-    let mut entry_changed = false
-    for ek in entry.identity_keys {
-      if name_keys.contains(ek) {
-        entry_changed = true
-      } else {
-        filtered.push(ek)
-      }
-    }
-    if entry_changed {
-      changed = true
-      updates.push((pub_id, { ..entry, identity_keys: filtered }))
-    }
-  }
-  if changed {
-    for pair in updates {
-      let (pid, updated_entry) = pair
-      self.tombstones[pid] = updated_entry
-    }
-    self.rebuild_tombstone_index()
-  }
+  self.tombstones.clear_colliding_name_keys(p)
 }
 
 // ---------- Public Read-Only Endpoints (cached + HTTP Cache-Control/ETag + MCP Resources) ----------

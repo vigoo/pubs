@@ -136,18 +136,18 @@ async fn call_anthropic(
 /// Call the configured LLM provider with live web search enabled and dedicated
 /// system-instruction separation.
 pub async fn call_configured_llm(
-  provider : String,
-  model : String,
+  config : @llm.ResolvedLlmConfig,
   key : String,
   system_prompt : String,
   user_prompt : String,
 ) -> Result[@llm.ParsedEnrichment, String] {
   let transport = wasi_p3_transport()
-  match provider {
-    "gemini" => call_gemini(transport, model, key, system_prompt, user_prompt)
-    "openai" => call_openai(transport, model, key, system_prompt, user_prompt)
-    "anthropic" =>
-      call_anthropic(transport, model, key, system_prompt, user_prompt)
-    other => Err("Unsupported llm_provider '\{other}'")
+  match config.provider {
+    Gemini =>
+      call_gemini(transport, config.model, key, system_prompt, user_prompt)
+    OpenAi =>
+      call_openai(transport, config.model, key, system_prompt, user_prompt)
+    Anthropic =>
+      call_anthropic(transport, config.model, key, system_prompt, user_prompt)
   }
 }

@@ -14,14 +14,13 @@ async fn CatalogAgent::import_places_internal(
   let mut merged_manually_edited = 0
   let mut skipped_tombstoned = 0
   let mut skipped_invalid = 0
-  // Track touched `(country_key, town_key)` -> `(country_name, town_summary)` to batch CountryAgent RPCs
-  let touched_towns : Map[String, (String, String, TownSummary)] = Map([])
+  // Track touched `(country_key, town_key)` -> `(country_key, country_name, town_summary)` to batch CountryAgent RPCs
+  let touched_towns : Map[String, (@domain.CountryKey, String, TownSummary)] = Map([])
 
   let flush_touched_towns = async fn() -> Result[Unit, ApiError] {
     for _, item in touched_towns {
       let (ck, cn, ts) = item
-      match
-        CountryAgentClient::scoped(ck, async fn(c) { c.upsert_town(cn, ts) }) {
+      match with_country_agent(ck, async fn(c) { c.upsert_town(cn, ts) }) {
         Ok(_) => ()
         Err(e) => return Err(e)
       }
@@ -93,21 +92,22 @@ async fn CatalogAgent::import_places_internal(
       None => false
     }
     let next_active = is_active_place(stored)
-    let next_ck = place_country_key(stored)
-    let next_tk = place_town_key(stored)
+    let next_ck = place_country_key_typed(stored)
+    let next_tk = place_town_key_typed(stored)
     let next_cn = place_country_name(stored)
     let next_tn = place_town_name(stored)
 
     if prev is Some(old) && prev_active {
-      let old_ck = place_country_key(old)
-      let old_tk = place_town_key(old)
+      let old_ck = place_country_key_typed(old)
+      let old_tk = place_town_key_typed(old)
       if !next_active || old_ck != next_ck || old_tk != next_tk {
         let old_cn = place_country_name(old)
         match
-          TownAgentClient::scoped(old_ck, old_tk, async fn(t) {
-            t.remove_pub(old.id)
-          }) {
-          Ok(ts) => touched_towns["\{old_ck}|\{old_tk}"] = (old_ck, old_cn, ts)
+          with_town_agent(old_ck, old_tk, async fn(t) { t.remove_pub(old.id) }) {
+          Ok(ts) =>
+            touched_towns["\{old_ck.as_str()}|\{old_tk.as_str()}"] = (
+              old_ck, old_cn, ts,
+            )
           Err(e) => {
             let _ = flush_touched_towns()
             return Err(e)
@@ -118,10 +118,13 @@ async fn CatalogAgent::import_places_internal(
     if next_active {
       let summary = place_to_summary(stored)
       match
-        TownAgentClient::scoped(next_ck, next_tk, async fn(t) {
+        with_town_agent(next_ck, next_tk, async fn(t) {
           t.upsert_pub(next_cn, next_tn, summary)
         }) {
-        Ok(ts) => touched_towns["\{next_ck}|\{next_tk}"] = (next_ck, next_cn, ts)
+        Ok(ts) =>
+          touched_towns["\{next_ck.as_str()}|\{next_tk.as_str()}"] = (
+            next_ck, next_cn, ts,
+          )
         Err(e) => {
           let _ = flush_touched_towns()
           return Err(e)

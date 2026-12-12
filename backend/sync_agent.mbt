@@ -277,17 +277,64 @@ pub fn untappd_venues_to_places(
 }
 
 ///|
+/// Typed sync run outcome persisted seamlessly as its canonical wire string so
+/// `SyncAgent`'s JSON snapshot remains 100% backward-compatible across revisions.
+priv enum SyncRunOutcome {
+  NeverRun
+  OkManualCsv
+  OkManualRss
+  OkScheduled
+  DisabledNoUrl
+  Failed(String)
+}
+
+///|
+fn SyncRunOutcome::to_wire(self : SyncRunOutcome) -> String {
+  match self {
+    NeverRun => "never_run"
+    OkManualCsv => "ok_manual_csv"
+    OkManualRss => "ok_manual_rss"
+    OkScheduled => "ok_scheduled"
+    DisabledNoUrl => "disabled_no_url"
+    Failed(msg) => msg
+  }
+}
+
+///|
+fn SyncRunOutcome::from_wire(raw : String) -> SyncRunOutcome {
+  match raw {
+    "never_run" => NeverRun
+    "ok_manual_csv" => OkManualCsv
+    "ok_manual_rss" => OkManualRss
+    "ok_scheduled" => OkScheduled
+    "disabled_no_url" => DisabledNoUrl
+    other => Failed(other)
+  }
+}
+
+///|
+impl ToJson for SyncRunOutcome with to_json(self) {
+  ToJson::to_json(self.to_wire())
+}
+
+///|
+impl @json.FromJson for SyncRunOutcome with from_json(json, path) {
+  let s : String = @json.FromJson::from_json(json, path)
+  SyncRunOutcome::from_wire(s)
+}
+
+///|
 #derive.agent(snapshotting="every_n(10)")
 #derive(ToJson, FromJson)
 pub struct SyncAgent {
-  mut rss_url : String?
-  mut enabled : Bool
-  mut interval_secs : Int64
-  mut generation : Int
-  mut consecutive_failures : Int
-  mut last_sync_at : String?
-  mut last_sync_status : String
-  mut last_report : ImportReport?
+  priv mut rss_url : String?
+  priv mut enabled : Bool
+  priv mut interval_secs : Int64
+  priv mut generation : Int
+  priv mut consecutive_failures : Int
+  priv mut last_sync_at : String?
+  priv mut last_sync_status : SyncRunOutcome
+  priv mut last_report : ImportReport?
 }
 
 ///|
@@ -299,7 +346,7 @@ fn SyncAgent::new() -> SyncAgent {
     generation: 0,
     consecutive_failures: 0,
     last_sync_at: None,
-    last_sync_status: "never_run",
+    last_sync_status: NeverRun,
     last_report: None,
   }
 }
@@ -314,7 +361,7 @@ fn SyncAgent::to_status(self : Self) -> SyncStatus {
     generation: self.generation,
     consecutive_failures: self.consecutive_failures,
     last_sync_at: self.last_sync_at,
-    last_sync_status: self.last_sync_status,
+    last_sync_status: self.last_sync_status.to_wire(),
     last_report: self.last_report,
   }
 }
@@ -383,7 +430,7 @@ pub fn SyncAgent::record_sync_result(
     Ok(_) => ()
   }
   self.last_sync_at = Some(now_utc_iso())
-  self.last_sync_status = status_msg
+  self.last_sync_status = SyncRunOutcome::from_wire(status_msg)
   if report is Some(r) {
     self.last_report = Some(r)
     if reset_rss_backoff {
@@ -466,7 +513,7 @@ pub async fn SyncAgent::tick(
     Some(u) => u
     None => {
       self.enabled = false
-      self.last_sync_status = "disabled_no_url"
+      self.last_sync_status = DisabledNoUrl
       return Ok(())
     }
   }
@@ -496,13 +543,13 @@ pub async fn SyncAgent::tick(
           succeeded = true
           self.consecutive_failures = 0
           self.last_sync_at = Some(now_utc_iso())
-          self.last_sync_status = "ok_scheduled"
+          self.last_sync_status = OkScheduled
           self.last_report = Some(report)
         }
         Err(e) => {
           self.consecutive_failures += 1
           self.last_sync_at = Some(now_utc_iso())
-          self.last_sync_status = "error_import:\{repr(e)}"
+          self.last_sync_status = Failed("error_import:\{repr(e)}")
         }
       }
     }
@@ -512,7 +559,7 @@ pub async fn SyncAgent::tick(
       }
       self.consecutive_failures += 1
       self.last_sync_at = Some(now_utc_iso())
-      self.last_sync_status = "error_fetch:\{repr(e)}"
+      self.last_sync_status = Failed("error_fetch:\{repr(e)}")
     }
   }
   // Re-check enabled/generation in case schedule changed while awaiting I/O

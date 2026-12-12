@@ -211,3 +211,25 @@ test "prompt builders escape XML breakout tags and validate model names" {
   assert_false(@llm.is_safe_model_name(".."))
   assert_false(@llm.is_safe_model_name("models/evil"))
 }
+
+///|
+test "parse_llm_config resolves provider defaults and rejects unsafe models/providers" {
+  assert_eq(
+    @llm.parse_llm_config("", ""),
+    Ok({ provider: @llm.Gemini, model: "gemini-2.5-flash" }),
+  )
+  assert_eq(
+    @llm.parse_llm_config("OpenAI", "gpt-5-mini"),
+    Ok({ provider: @llm.OpenAi, model: "gpt-5-mini" }),
+  )
+  assert_eq(
+    @llm.parse_llm_config("anthropic", ""),
+    Ok({ provider: @llm.Anthropic, model: "claude-sonnet-4-5" }),
+  )
+  assert_true(@llm.parse_llm_config("gemini", "../evil") is Err(_))
+  assert_true(@llm.parse_llm_config("unknown-llm", "") is Err(_))
+  assert_eq(@llm.Confidence::from_sources(true, true).to_wire(), "high")
+  assert_eq(@llm.Confidence::from_sources(true, false).to_wire(), "medium")
+  assert_eq(@llm.Confidence::from_sources(false, true).to_wire(), "medium")
+  assert_eq(@llm.Confidence::from_sources(false, false).to_wire(), "low")
+}

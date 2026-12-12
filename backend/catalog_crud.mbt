@@ -198,10 +198,7 @@ pub fn CatalogAgent::list_tombstones(
     Err(e) => return Err(e)
     Ok(_) => ()
   }
-  let out : Array[TombstoneEntry] = []
-  for _, t in self.tombstones {
-    out.push(t)
-  }
+  let out = self.tombstones.values()
   out.sort_by((a, b) => b.deleted_at.compare(a.deleted_at))
   Ok(out)
 }

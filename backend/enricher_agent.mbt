@@ -9,7 +9,7 @@
 /// All methods are guarded by `require_internal_caller(principal)`.
 #derive.agent("ephemeral")
 pub struct EnricherAgent {
-  config : @config.Config[EnricherConfig]
+  priv config : @config.Config[EnricherConfig]
 }
 
 ///|
@@ -29,43 +29,6 @@ fn read_optional_secret(secret : @config.Secret[String]) -> String? {
     None
   } else {
     Some(trimmed)
-  }
-}
-
-///|
-/// Validate `llm_provider` (and Gemini model name) up front so config mistakes return
-/// `ApiError::Validation` instead of `ApiError::Upstream`.
-fn validate_llm_config(cfg : EnricherConfig) -> Result[(String, String), String] {
-  let provider = cfg.llm_provider.trim().to_owned().to_lower()
-  let model_raw = cfg.llm_model.trim().to_owned()
-  match provider {
-    "" | "gemini" => {
-      let model = if model_raw.is_empty() {
-        "gemini-2.5-flash"
-      } else {
-        model_raw
-      }
-      if !@llm.is_safe_model_name(model) {
-        return Err("Invalid Gemini model name configured")
-      }
-      Ok(("gemini", model))
-    }
-    "openai" => {
-      let model = if model_raw.is_empty() { "gpt-4o-mini" } else { model_raw }
-      Ok(("openai", model))
-    }
-    "anthropic" => {
-      let model = if model_raw.is_empty() {
-        "claude-sonnet-4-5"
-      } else {
-        model_raw
-      }
-      Ok(("anthropic", model))
-    }
-    other =>
-      Err(
-        "Unsupported llm_provider '\{other}'. Expected 'gemini', 'openai', or 'anthropic'.",
-      )
   }
 }
 
@@ -248,14 +211,13 @@ async fn research_venue(
 
   let mut llm_res : @llm.ParsedEnrichment? = None
   if llm_key is Some(k) {
-    match validate_llm_config(cfg) {
+    match @llm.parse_llm_config(cfg.llm_provider, cfg.llm_model) {
       Err(ce) => config_error = Some(ce)
-      Ok((provider, model)) => {
+      Ok(llm_cfg) => {
         let user_prompt = build_user_prompt(gp_cand)
         match
           @transport.call_configured_llm(
-            provider,
-            model,
+            llm_cfg,
             k,
             system_prompt,
             user_prompt,
@@ -542,11 +504,10 @@ pub async fn EnricherAgent::quick_add_draft(
     let t = @domain.trim_truncate(c, 100)
     if t.is_empty() { None } else { Some(t) }
   })
-  let confidence = match (gp_cand, llm_res) {
-    (Some(_), Some(_)) => "high"
-    (Some(_), None) | (None, Some(_)) => "medium"
-    (None, None) => "low"
-  }
+  let confidence = @llm.Confidence::from_sources(
+    gp_cand is Some(_),
+    llm_res is Some(_),
+  ).to_wire()
   let summary = match llm_res {
     Some(l) => l.summary
     None => "Resolved venue details from Google Places"

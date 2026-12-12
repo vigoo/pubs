@@ -3,11 +3,11 @@
 #derive.agent(snapshotting="every_n(20)")
 #derive(ToJson, FromJson)
 pub struct TownAgent {
-  country_key : String
-  town_key : String
-  mut country_name : String
-  mut town_name : String
-  pubs : Map[String, PubSummary]
+  priv country_key : String
+  priv town_key : String
+  priv mut country_name : String
+  priv mut town_name : String
+  priv pubs : Map[String, PubSummary]
 }
 
 ///|

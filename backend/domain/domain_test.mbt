@@ -205,3 +205,13 @@ test "parse_rfc2822_to_utc_iso and normalize_csv_timestamp_to_iso validate dates
     "abcd-ef-gh ij:kl:mn",
   )
 }
+
+///|
+test "PlaceId, CountryKey, and TownKey enforce domain key invariants" {
+  assert_eq(@domain.PlaceId::parse("  manual:pub-1  ").map(@domain.PlaceId::as_str), Ok("manual:pub-1"))
+  assert_true(@domain.PlaceId::parse("../bad") is Err(_))
+  assert_eq(@domain.CountryKey::from_name("United States").as_str(), "united-states")
+  assert_eq(@domain.CountryKey::from_name("   ").as_str(), "unknown")
+  assert_eq(@domain.TownKey::from_name("München").as_str(), "munchen")
+  assert_eq(@domain.TownKey::from_name("!!!").as_str(), "unspecified")
+}

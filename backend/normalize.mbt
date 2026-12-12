@@ -40,14 +40,22 @@ pub fn place_town_name(p : Place) -> String {
 
 ///|
 pub fn place_country_key(p : Place) -> String {
-  let s = slug_key(place_country_name(p))
-  if s.is_empty() { "unknown" } else { s }
+  @domain.CountryKey::from_name(place_country_name(p)).as_str()
 }
 
 ///|
 pub fn place_town_key(p : Place) -> String {
-  let s = slug_key(place_town_name(p))
-  if s.is_empty() { "unspecified" } else { s }
+  @domain.TownKey::from_name(place_town_name(p)).as_str()
+}
+
+///|
+pub fn place_country_key_typed(p : Place) -> @domain.CountryKey {
+  @domain.CountryKey::from_name(place_country_name(p))
+}
+
+///|
+pub fn place_town_key_typed(p : Place) -> @domain.TownKey {
+  @domain.TownKey::from_name(place_town_name(p))
 }
 
 ///|

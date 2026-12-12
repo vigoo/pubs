@@ -93,7 +93,7 @@ async fn CatalogAgent::hydrate_single_pub(
   }
   match rpc_res {
     Ok(_) => {
-      self.pending_pub_hydrations.remove(id)
+      self.hydration.mark_pub_done(id)
       Ok(())
     }
     Err(e) => Err(e)
@@ -108,7 +108,7 @@ async fn CatalogAgent::ensure_pub_hydrated(
   id : String,
   actor : String,
 ) -> Result[Unit, ApiError] {
-  if !self.pending_pub_hydrations.contains(id) {
+  if !self.hydration.has_pending_pub(id) {
     return Ok(())
   }
   self.hydrate_single_pub(id, actor)
@@ -181,13 +181,14 @@ pub async fn CatalogAgent::export_backup(
 
   let tombstones : Array[TombstoneEntry] = []
   let deleted_places : Array[Place] = []
-  for pub_id, ts in self.tombstones {
+  for ts in self.tombstones.values() {
+    let pub_id = ts.pub_id
     tombstones.push(ts)
     match self.deleted_places.get(pub_id) {
       Some(dp) => deleted_places.push({ ..dp, status: Deleted })
       None =>
         // Never query an unhydrated PubAgent whose stale pre-restore data hasn't been wiped yet
-        if !self.pending_pub_hydrations.contains(pub_id) {
+        if !self.hydration.has_pending_pub(pub_id) {
           // Best-effort fetch from PubAgent for tombstones created before v2 snapshot caching
           let fetched : Place? = try {
             match
@@ -579,7 +580,7 @@ pub async fn CatalogAgent::restore_backup(
   }
   let plan = plan_restore_diff(
     self.places,
-    self.tombstones,
+    self.tombstones.entries_map(),
     self.deleted_places,
     validated,
     request.mode,
@@ -590,10 +591,7 @@ pub async fn CatalogAgent::restore_backup(
   for id, p in plan.next_places {
     self.places[id] = p
   }
-  self.tombstones.clear()
-  for id, ts in plan.next_tombstones {
-    self.tombstones[id] = ts
-  }
+  self.tombstones.replace_all(plan.next_tombstones)
   self.deleted_places.clear()
   for id, dp in plan.next_deleted {
     self.deleted_places[id] = dp
@@ -605,17 +603,8 @@ pub async fn CatalogAgent::restore_backup(
         self.next_manual_seq = validated.next_manual_seq
       }
   }
-  self.rebuild_tombstone_index()
 
-  for id, _ in plan.dirty_pubs {
-    self.pending_pub_hydrations[id] = true
-  }
-  for ck, cn in plan.dirty_countries {
-    self.pending_country_rebuilds[ck] = cn
-  }
-  self.hydration_generation += 1
-  self.hydration_fail_streak = 0
-  let cur_gen = self.hydration_generation
+  let cur_gen = self.hydration.enqueue(plan.dirty_pubs, plan.dirty_countries)
 
   // Reconcile SyncAgent schedule on ReplaceAll only (Merge must not overwrite live sync schedules)
   let warnings : Array[String] = []
@@ -626,30 +615,25 @@ pub async fn CatalogAgent::restore_backup(
 
   // Hydrate child PubAgent/TownAgent/CountryAgent actors synchronously for small deltas,
   // or queue background hydration for large restores (or partial failures)
-  if self.pending_pub_hydrations.length() <= SYNC_HYDRATE_PUB_THRESHOLD &&
-    self.pending_country_rebuilds.length() <= SYNC_HYDRATE_COUNTRY_THRESHOLD {
-    let pub_ids : Array[String] = []
-    for id, _ in self.pending_pub_hydrations {
-      pub_ids.push(id)
-    }
-    for id in pub_ids {
+  if self.hydration.pub_count() <= SYNC_HYDRATE_PUB_THRESHOLD &&
+    self.hydration.country_count() <= SYNC_HYDRATE_COUNTRY_THRESHOLD {
+    for id in self.hydration.take_pub_batch(0) {
       if self.hydrate_single_pub(id, actor) is Err(e) {
         warnings.push("PubAgent '\{id}' hydration deferred: \{repr(e)}")
       }
     }
-    let country_pairs : Array[(String, String)] = []
-    for ck, cn in self.pending_country_rebuilds {
-      country_pairs.push((ck, cn))
-    }
-    for pair in country_pairs {
+    for pair in self.hydration.take_country_batch(0) {
       let (ck, cn) = pair
-      if self.rebuild_single_country_hierarchy(ck, cn) is Err(e) {
+      if self.rebuild_single_country_hierarchy(
+          @domain.CountryKey::from_raw(ck),
+          cn,
+        )
+        is Err(e) {
         warnings.push("CountryAgent '\{ck}' rebuild deferred: \{repr(e)}")
       }
     }
   }
-  let has_remaining = !self.pending_pub_hydrations.is_empty() ||
-    !self.pending_country_rebuilds.is_empty()
+  let has_remaining = !self.hydration.is_empty()
   if has_remaining {
     if schedule_hydration_batch(cur_gen, actor, 1L) is Err(err_str) {
       warnings.push(
@@ -669,10 +653,9 @@ pub async fn CatalogAgent::restore_backup(
 }
 
 ///|
-/// Internal durable background worker draining `pending_pub_hydrations` and
-/// `pending_country_rebuilds` in bounded batches after a large backup restore.
-/// Guarded by `require_internal_caller`, generation fencing (`hydration_generation`),
-/// and bounded exponential backoff on zero-progress batches.
+/// Internal durable background worker draining `HydrationQueue` in bounded batches
+/// after a large backup restore. Guarded by `require_internal_caller`, generation
+/// fencing, and bounded exponential backoff on zero-progress batches.
 pub async fn CatalogAgent::hydrate_backup_batch(
   self : Self,
   expected_generation : Int,
@@ -683,76 +666,40 @@ pub async fn CatalogAgent::hydrate_backup_batch(
     Err(e) => return Err(e)
     Ok(_) => ()
   }
-  if expected_generation != self.hydration_generation {
+  if !self.hydration.is_current(expected_generation) {
     return Ok(())
   }
   let mut did_work = false
-  if !self.pending_pub_hydrations.is_empty() {
-    let batch : Array[String] = []
-    for id, _ in self.pending_pub_hydrations {
-      batch.push(id)
-      if batch.length() >= BG_HYDRATE_PUB_BATCH {
-        break
-      }
+  for id in self.hydration.take_pub_batch(BG_HYDRATE_PUB_BATCH) {
+    if !self.hydration.is_current(expected_generation) {
+      return Ok(())
     }
-    for id in batch {
-      if expected_generation != self.hydration_generation {
-        return Ok(())
-      }
-      if self.hydrate_single_pub(id, actor) is Ok(_) {
-        did_work = true
-      } else if self.pending_pub_hydrations.contains(id) {
-        // Rotate failed ID to the back so permanently failing pubs cannot saturate the queue head.
-        self.pending_pub_hydrations.remove(id)
-        self.pending_pub_hydrations[id] = true
-      }
+    if self.hydrate_single_pub(id, actor) is Ok(_) {
+      did_work = true
+    } else {
+      // Rotate failed ID to the back so permanently failing pubs cannot saturate the queue head.
+      self.hydration.rotate_failed_pub(id)
     }
   }
   // Always drain countries too so a single stuck pub cannot starve hierarchy rebuilds.
-  if !self.pending_country_rebuilds.is_empty() {
-    let batch : Array[(String, String)] = []
-    for ck, cn in self.pending_country_rebuilds {
-      batch.push((ck, cn))
-      if batch.length() >= BG_HYDRATE_COUNTRY_BATCH {
-        break
-      }
+  for pair in self.hydration.take_country_batch(BG_HYDRATE_COUNTRY_BATCH) {
+    if !self.hydration.is_current(expected_generation) {
+      return Ok(())
     }
-    for pair in batch {
-      if expected_generation != self.hydration_generation {
-        return Ok(())
-      }
-      let (ck, cn) = pair
-      if self.rebuild_single_country_hierarchy(ck, cn) is Ok(_) {
-        did_work = true
-      }
+    let (ck, cn) = pair
+    if self.rebuild_single_country_hierarchy(
+        @domain.CountryKey::from_raw(ck),
+        cn,
+      )
+      is Ok(_) {
+      did_work = true
     }
   }
-  if expected_generation != self.hydration_generation {
+  if !self.hydration.is_current(expected_generation) {
     return Ok(())
   }
-  if !self.pending_pub_hydrations.is_empty() ||
-    !self.pending_country_rebuilds.is_empty() {
-    if did_work {
-      self.hydration_fail_streak = 0
-    } else {
-      self.hydration_fail_streak += 1
-    }
-    // Cap consecutive zero-progress batches at 6 to prevent unbounded retry storms;
-    // remaining pubs still hydrate on-demand via `ensure_pub_hydrated`.
-    if self.hydration_fail_streak <= 6 {
-      let delay : Int64 = if did_work {
-        1L
-      } else {
-        let mut backoff = 5L
-        let mut step = 1
-        while step < self.hydration_fail_streak {
-          backoff = backoff * 2L
-          step += 1
-        }
-        backoff
-      }
-      let _ = schedule_hydration_batch(expected_generation, actor, delay)
-    }
+  if self.hydration.next_retry_delay(did_work) is Some(delay) {
+    let _ = schedule_hydration_batch(expected_generation, actor, delay)
   }
   Ok(())
 }

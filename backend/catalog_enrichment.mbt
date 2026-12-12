@@ -102,7 +102,7 @@ fn CatalogAgent::check_google_place_id_collision(
       ),
     )
   }
-  match self.tombstone_by_key.get(canonical_id) {
+  match self.tombstones.find_by_key(canonical_id) {
     Some(ts_id) if exclude_pub_id != Some(ts_id) =>
       return Err(
         Conflict(
