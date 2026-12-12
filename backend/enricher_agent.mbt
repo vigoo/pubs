@@ -158,6 +158,7 @@ async fn research_venue(
   let mut gp_cand : @llm.GooglePlaceCandidate? = None
   let sources : Array[String] = []
   let warnings : Array[String] = []
+  let provider_errors : Array[String] = []
   let mut config_error : String? = None
 
   if gp_key is Some(k) {
@@ -205,7 +206,7 @@ async fn research_venue(
         }
       }
       Ok(None) => ()
-      Err(e) => warnings.push("Google Places: \{e}")
+      Err(e) => provider_errors.push("Google Places: \{e}")
     }
   }
 
@@ -230,7 +231,7 @@ async fn research_venue(
               }
             }
           }
-          Err(e) => warnings.push("LLM: \{e}")
+          Err(e) => provider_errors.push("LLM: \{e}")
         }
       }
     }
@@ -244,13 +245,19 @@ async fn research_venue(
         ),
       )
     }
-    if config_error is Some(ce) && warnings.is_empty() {
-      return Err(Validation(ce))
+    if provider_errors.is_empty() {
+      if config_error is Some(ce) {
+        return Err(Validation(ce))
+      }
+      return Err(NotFound(not_found_msg))
     }
-    if !warnings.is_empty() {
-      return Err(Upstream(warnings.join("; ")))
+    if config_error is Some(ce) {
+      provider_errors.push("LLM config: \{ce}")
     }
-    return Err(NotFound(not_found_msg))
+    return Err(Upstream(provider_errors.join("; ")))
+  }
+  for pe in provider_errors {
+    warnings.push(pe)
   }
   if config_error is Some(ce) {
     warnings.push("LLM config: \{ce}")

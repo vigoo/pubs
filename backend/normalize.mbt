@@ -117,15 +117,11 @@ pub fn identity_keys_for_place(p : Place) -> Array[String] {
 /// Sanitize and validate an incoming `Place` record (from import or creation).
 /// Drops unsafe URLs, validates coordinates, trims strings, and normalizes flags.
 pub fn sanitize_place(raw : Place) -> Result[Place, ApiError] {
-  let id = raw.id.trim().to_owned()
-  let name = raw.name.trim().to_owned()
-  if !@domain.is_safe_place_id(id) {
-    return Err(
-      Validation(
-        "Venue id must be non-empty and contain no whitespace, control chars, '/', '?', '#', or '%'",
-      ),
-    )
+  let id = match @domain.PlaceId::parse(raw.id) {
+    Ok(pid) => pid.as_str()
+    Err(msg) => return Err(Validation(msg))
   }
+  let name = raw.name.trim().to_owned()
   if name.is_empty() {
     return Err(Validation("Venue name cannot be empty"))
   }

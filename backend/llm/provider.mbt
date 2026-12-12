@@ -10,10 +10,21 @@ pub(all) enum LlmProvider {
 }
 
 ///|
+/// Validated LLM provider + safe model name, constructible exclusively via `parse_llm_config`.
 #derive(Debug, Eq)
-pub(all) struct ResolvedLlmConfig {
-  provider : LlmProvider
-  model : String
+pub struct ResolvedLlmConfig {
+  priv provider : LlmProvider
+  priv model : String
+}
+
+///|
+pub fn ResolvedLlmConfig::provider(self : ResolvedLlmConfig) -> LlmProvider {
+  self.provider
+}
+
+///|
+pub fn ResolvedLlmConfig::model(self : ResolvedLlmConfig) -> String {
+  self.model
 }
 
 ///|

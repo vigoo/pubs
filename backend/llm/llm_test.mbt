@@ -214,18 +214,27 @@ test "prompt builders escape XML breakout tags and validate model names" {
 
 ///|
 test "parse_llm_config resolves provider defaults and rejects unsafe models/providers" {
-  assert_eq(
-    @llm.parse_llm_config("", ""),
-    Ok({ provider: @llm.Gemini, model: "gemini-2.5-flash" }),
-  )
-  assert_eq(
-    @llm.parse_llm_config("OpenAI", "gpt-5-mini"),
-    Ok({ provider: @llm.OpenAi, model: "gpt-5-mini" }),
-  )
-  assert_eq(
-    @llm.parse_llm_config("anthropic", ""),
-    Ok({ provider: @llm.Anthropic, model: "claude-sonnet-4-5" }),
-  )
+  match @llm.parse_llm_config("", "") {
+    Ok(cfg) => {
+      assert_eq(cfg.provider(), @llm.Gemini)
+      assert_eq(cfg.model(), "gemini-2.5-flash")
+    }
+    Err(_) => fail("expected Ok")
+  }
+  match @llm.parse_llm_config("OpenAI", "gpt-5-mini") {
+    Ok(cfg) => {
+      assert_eq(cfg.provider(), @llm.OpenAi)
+      assert_eq(cfg.model(), "gpt-5-mini")
+    }
+    Err(_) => fail("expected Ok")
+  }
+  match @llm.parse_llm_config("anthropic", "") {
+    Ok(cfg) => {
+      assert_eq(cfg.provider(), @llm.Anthropic)
+      assert_eq(cfg.model(), "claude-sonnet-4-5")
+    }
+    Err(_) => fail("expected Ok")
+  }
   assert_true(@llm.parse_llm_config("gemini", "../evil") is Err(_))
   assert_true(@llm.parse_llm_config("unknown-llm", "") is Err(_))
   assert_eq(@llm.Confidence::from_sources(true, true).to_wire(), "high")

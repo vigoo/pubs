@@ -205,11 +205,13 @@ pub async fn CatalogAgent::rebuild_hierarchy(
     }
   }
   for ts in self.tombstones.values() {
-    if ts.country is Some(c) && !c.trim().is_empty() {
-      let ck = slug_key(c)
-      if !ck.is_empty() && !country_names.contains(ck) {
-        country_names[ck] = c.trim().to_owned()
-      }
+    let raw_cn = match ts.country {
+      Some(c) if !c.trim().is_empty() => c.trim().to_owned()
+      _ => "Unknown Country"
+    }
+    let ck = @domain.CountryKey::from_name(raw_cn).as_str()
+    if !country_names.contains(ck) {
+      country_names[ck] = raw_cn
     }
   }
   for ck_str, cn in country_names {

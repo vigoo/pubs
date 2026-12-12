@@ -25,22 +25,39 @@ fn TombstoneIndex::from_map(
 }
 
 ///|
-fn TombstoneIndex::rebuild_index(self : Self) -> Unit {
-  self.by_key.clear()
-  for pub_id, entry in self.entries {
-    self.by_key[pub_id] = pub_id
-    for k in entry.identity_keys {
-      if !k.is_empty() {
-        self.by_key[k] = pub_id
-      }
+fn entry_has_name_blocking(entry : TombstoneEntry) -> Bool {
+  entry.identity_keys.iter().any(fn(k) { k.has_prefix("name:") })
+}
+
+///|
+fn TombstoneIndex::index_entry(
+  self : Self,
+  pub_id : String,
+  entry : TombstoneEntry,
+) -> Unit {
+  self.by_key[pub_id] = pub_id
+  for k in entry.identity_keys {
+    if !k.is_empty() {
+      self.by_key[k] = pub_id
     }
-    // Also index normalized country name key so legacy/localized tombstones match canonical countries
+  }
+  // Only synthesize the normalized-country fallback key when name-blocking has NOT
+  // been explicitly cleared via `clear_colliding_name_keys`.
+  if entry_has_name_blocking(entry) {
     let ns = slug_key(entry.name)
     let cs = slug_key(entry.city.unwrap_or(""))
     let cos = slug_key(@domain.normalize_country(entry.country.unwrap_or("")))
     if !ns.is_empty() && (!cs.is_empty() || !cos.is_empty()) {
       self.by_key["name:\{ns}|\{cs}|\{cos}"] = pub_id
     }
+  }
+}
+
+///|
+fn TombstoneIndex::rebuild_index(self : Self) -> Unit {
+  self.by_key.clear()
+  for pub_id, entry in self.entries {
+    self.index_entry(pub_id, entry)
   }
 }
 
@@ -75,18 +92,13 @@ fn TombstoneIndex::values(self : Self) -> Array[TombstoneEntry] {
 
 ///|
 fn TombstoneIndex::register(self : Self, entry : TombstoneEntry) -> Unit {
+  let replacing = self.entries.contains(entry.pub_id)
   self.entries[entry.pub_id] = entry
-  self.by_key[entry.pub_id] = entry.pub_id
-  for k in entry.identity_keys {
-    if !k.is_empty() {
-      self.by_key[k] = entry.pub_id
-    }
-  }
-  let ns = slug_key(entry.name)
-  let cs = slug_key(entry.city.unwrap_or(""))
-  let cos = slug_key(@domain.normalize_country(entry.country.unwrap_or("")))
-  if !ns.is_empty() && (!cs.is_empty() || !cos.is_empty()) {
-    self.by_key["name:\{ns}|\{cs}|\{cos}"] = entry.pub_id
+  if replacing {
+    // Full rebuild ensures any removed keys from the previous entry are evicted cleanly
+    self.rebuild_index()
+  } else {
+    self.index_entry(entry.pub_id, entry)
   }
 }
 
@@ -136,11 +148,12 @@ fn TombstoneIndex::is_place_blocked(
       slug_key(@domain.normalize_country(p.country.unwrap_or(""))).is_empty()
     for _, ts in self.entries {
       if slug_key(ts.name) == ns {
-        if incoming_locationless {
-          return true
-        }
         let ts_locationless = slug_key(ts.city.unwrap_or("")).is_empty() &&
           slug_key(@domain.normalize_country(ts.country.unwrap_or(""))).is_empty()
+        if incoming_locationless &&
+          (entry_has_name_blocking(ts) || ts_locationless) {
+          return true
+        }
         if ts_locationless {
           return true
         }
@@ -295,6 +308,14 @@ fn HydrationQueue::mark_country_done(self : Self, ck : String) -> Unit {
 }
 
 ///|
+fn HydrationQueue::rotate_failed_country(self : Self, ck : String) -> Unit {
+  if self.pending_countries.get(ck) is Some(cn) {
+    self.pending_countries.remove(ck)
+    self.pending_countries[ck] = cn
+  }
+}
+
+///|
 fn HydrationQueue::take_pub_batch(self : Self, limit : Int) -> Array[String] {
   let batch : Array[String] = []
   for id, _ in self.pending_pubs {
@@ -363,4 +384,13 @@ async fn[T] with_country_agent(
   f : async (CountryAgentClient) -> T,
 ) -> T {
   CountryAgentClient::scoped(ck.as_str(), f)
+}
+
+///|
+/// Strongly typed RPC wrapper for `PubAgentClient` using `@domain.PlaceId`.
+async fn[T] with_pub_agent(
+  id : @domain.PlaceId,
+  f : async (PubAgentClient) -> T,
+) -> T {
+  PubAgentClient::scoped(id.as_str(), f)
 }

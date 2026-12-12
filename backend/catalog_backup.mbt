@@ -84,7 +84,7 @@ async fn CatalogAgent::hydrate_single_pub(
       }
   }
   let rpc_res : Result[Unit, ApiError] = try {
-    PubAgentClient::scoped(id, async fn(pub_agent) {
+    with_pub_agent(@domain.PlaceId::from_trusted(id), async fn(pub_agent) {
       pub_agent.restore_from_backup(place_opt, tombstone_opt, actor)
     })
   } catch {
@@ -633,12 +633,14 @@ pub async fn CatalogAgent::restore_backup(
       }
     }
   }
-  let has_remaining = !self.hydration.is_empty()
-  if has_remaining {
-    if schedule_hydration_batch(cur_gen, actor, 1L) is Err(err_str) {
-      warnings.push(
-        "Background hydration scheduling failed (will hydrate on demand): \{err_str}",
-      )
+  let mut background_hydration_queued = false
+  if !self.hydration.is_empty() {
+    match schedule_hydration_batch(cur_gen, actor, 1L) {
+      Ok(_) => background_hydration_queued = true
+      Err(err_str) =>
+        warnings.push(
+          "Background hydration scheduling failed (will hydrate on demand): \{err_str}",
+        )
     }
   }
 
@@ -647,7 +649,7 @@ pub async fn CatalogAgent::restore_backup(
     places_removed: plan.places_removed,
     tombstones_restored: validated.tombstones.length(),
     sync_schedule_updated,
-    background_hydration_queued: has_remaining,
+    background_hydration_queued,
     warnings,
   })
 }
@@ -693,6 +695,8 @@ pub async fn CatalogAgent::hydrate_backup_batch(
       )
       is Ok(_) {
       did_work = true
+    } else {
+      self.hydration.rotate_failed_country(ck)
     }
   }
   if !self.hydration.is_current(expected_generation) {

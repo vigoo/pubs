@@ -1,8 +1,10 @@
 ///|
 /// Mutually exclusive lifecycle state for a single `PubAgent`.
-/// Makes illegal combinations (such as a tombstoned pub with a pending enrichment
-/// or an active pub with a tombstone) unrepresentable at compile time.
-#derive(ToJson, FromJson)
+/// All state reads and mutations route exclusively through `PubAgent::state` and
+/// `PubAgent::set_state` so illegal combinations (such as a tombstoned pub with a
+/// pending enrichment or an active pub with a tombstone) cannot be constructed,
+/// while preserving `#derive(ToJson, FromJson)` (`SnapshotFormat::Json`) wire
+/// compatibility for live Golem agent upgrades.
 priv enum PubState {
   Empty
   Active(place~ : Place, pending_enrichment~ : EnrichmentProposal?)
@@ -43,111 +45,60 @@ fn AuditAction::to_wire(self : AuditAction) -> String {
 }
 
 ///|
-/// Legacy flat v1 snapshot layout retained for backward-compatible decoding.
-#derive(FromJson)
-priv struct PubSnapshotV1 {
-  id : String
-  place : Place?
-  tombstone : TombstoneEntry?
-  pending_enrichment : EnrichmentProposal?
-  edit_log : Array[EditAuditEntry]
-}
-
-///|
-/// Versioned v2 snapshot layout storing the algebraic `PubState`.
-#derive(ToJson, FromJson)
-priv struct PubSnapshotV2 {
-  version : Int
-  id : String
-  state : PubState
-  edit_log : Array[EditAuditEntry]
-}
-
-///|
 /// Durable entity agent representing a single craft beer pub, rock club, or bar.
-/// Holds the authoritative `PubState` lifecycle ADT and a bounded edit audit log.
+/// Retains V1-compatible `#derive(ToJson, FromJson)` private storage fields for
+/// seamless live Golem JSON-snapshot upgrades while enforcing `PubState` ADT
+/// invariants on every read and transition.
 #derive.agent(snapshotting="every_n(10)")
+#derive(ToJson, FromJson)
 pub struct PubAgent {
   priv id : String
-  priv mut state : PubState
+  priv mut place : Place?
+  priv mut tombstone : TombstoneEntry?
+  priv mut pending_enrichment : EnrichmentProposal?
   priv edit_log : Array[EditAuditEntry]
 }
 
 ///|
 fn PubAgent::new(id : String) -> PubAgent {
-  { id, state: Empty, edit_log: [] }
+  { id, place: None, tombstone: None, pending_enrichment: None, edit_log: [] }
 }
 
 ///|
-pub impl @agents.Snapshottable for PubAgent with save_snapshot(self) {
-  let snap : PubSnapshotV2 = {
-    version: 2,
-    id: self.id,
-    state: self.state,
-    edit_log: self.edit_log,
-  }
-  @utf8.encode(ToJson::to_json(snap).stringify())
-}
-
-///|
-pub fn PubAgent::load_snapshot(
-  bytes : Bytes,
-  context : @agents.SnapshotRestoreContext,
-) -> Result[PubAgent, String] {
-  let expected_id : String = context.identity(0) catch {
-    e =>
-      return Err(
-        "Failed to read PubAgent identity from restore context: \{repr(e)}",
+/// Decode persisted fields into the algebraic `PubState` ADT.
+fn PubAgent::state(self : Self) -> PubState {
+  match (self.tombstone, self.place) {
+    (Some(ts), archived) =>
+      Tombstoned(
+        tombstone=ts,
+        archived_place=archived.map(fn(p) { { ..p, status: Deleted } }),
       )
+    (None, Some(p)) if p.status != Deleted =>
+      Active(place=p, pending_enrichment=self.pending_enrichment)
+    _ => Empty
   }
-  let text = @utf8.decode(bytes) catch {
-    e => return Err("Invalid UTF-8 in PubAgent snapshot: \{repr(e)}")
-  }
-  let json = @json.parse(text) catch {
-    e => return Err("Invalid JSON in PubAgent snapshot: \{repr(e)}")
-  }
-  let version_opt = match json {
-    Object(obj) =>
-      match obj.get("version") {
-        Some(Number(n, ..)) => Some(n.to_int())
-        _ => None
-      }
-    _ => return Err("PubAgent snapshot root must be a JSON object")
-  }
-  match version_opt {
-    Some(2) => {
-      let snap : PubSnapshotV2 = @json.from_json(json) catch {
-        e => return Err("Incompatible PubAgent v2 snapshot schema: \{repr(e)}")
-      }
-      if snap.id != expected_id {
-        return Err(
-          "PubAgent snapshot id '\{snap.id}' does not match agent identity '\{expected_id}'",
-        )
-      }
-      Ok({ id: snap.id, state: snap.state, edit_log: snap.edit_log })
+}
+
+///|
+/// Atomically write an algebraic `PubState` into the persisted snapshot fields,
+/// guaranteeing `place`, `tombstone`, and `pending_enrichment` never desync.
+fn PubAgent::set_state(self : Self, next : PubState) -> Unit {
+  match next {
+    Empty => {
+      self.place = None
+      self.tombstone = None
+      self.pending_enrichment = None
     }
-    None => {
-      let snap : PubSnapshotV1 = @json.from_json(json) catch {
-        e => return Err("Incompatible PubAgent v1 snapshot schema: \{repr(e)}")
-      }
-      if snap.id != expected_id {
-        return Err(
-          "PubAgent v1 snapshot id '\{snap.id}' does not match agent identity '\{expected_id}'",
-        )
-      }
-      let state : PubState = match (snap.tombstone, snap.place) {
-        (Some(ts), archived) =>
-          Tombstoned(
-            tombstone=ts,
-            archived_place=archived.map(fn(p) { { ..p, status: Deleted } }),
-          )
-        (None, Some(p)) if p.status != Deleted =>
-          Active(place=p, pending_enrichment=snap.pending_enrichment)
-        _ => Empty
-      }
-      Ok({ id: snap.id, state, edit_log: snap.edit_log })
+    Active(place~, pending_enrichment~) => {
+      self.place = Some(place)
+      self.tombstone = None
+      self.pending_enrichment = pending_enrichment
     }
-    Some(other) => Err("Unsupported PubAgent snapshot version: \{other}")
+    Tombstoned(tombstone~, archived_place~) => {
+      self.place = archived_place.map(fn(p) { { ..p, status: Deleted } })
+      self.tombstone = Some(tombstone)
+      self.pending_enrichment = None
+    }
   }
 }
 
@@ -176,7 +127,7 @@ fn PubAgent::append_audit(
 /// Return the authoritative `Place` record (None if never created, ignored, or deleted).
 #derive.read_only
 pub fn PubAgent::get_place(self : Self) -> Place? {
-  match self.state {
+  match self.state() {
     Active(place~, ..) if is_active_place(place) => Some(place)
     _ => None
   }
@@ -191,7 +142,7 @@ pub fn PubAgent::get_tombstone(
   match require_internal_caller(principal) {
     Err(e) => Err(e)
     Ok(_) =>
-      match self.state {
+      match self.state() {
         Tombstoned(tombstone~, ..) => Ok(Some(tombstone))
         Empty | Active(..) => Ok(None)
       }
@@ -208,7 +159,7 @@ pub fn PubAgent::get_deleted_place(
   match require_internal_caller(principal) {
     Err(e) => Err(e)
     Ok(_) =>
-      match self.state {
+      match self.state() {
         Tombstoned(archived_place~, ..) => Ok(archived_place)
         Empty | Active(..) => Ok(None)
       }
@@ -243,7 +194,7 @@ pub fn PubAgent::restore_from_backup(
         )
       }
       let stored : Place = { ..sanitized, id: self.id }
-      self.state = Active(place=stored, pending_enrichment=None)
+      self.set_state(Active(place=stored, pending_enrichment=None))
       self.append_audit(
         actor,
         BackupRestore,
@@ -260,9 +211,11 @@ pub fn PubAgent::restore_from_backup(
           }
         None => None
       }
-      self.state = Tombstoned(
-        tombstone={ ..ts, pub_id: self.id },
-        archived_place=stored_deleted,
+      self.set_state(
+        Tombstoned(
+          tombstone={ ..ts, pub_id: self.id },
+          archived_place=stored_deleted,
+        ),
       )
       self.append_audit(
         actor,
@@ -272,8 +225,8 @@ pub fn PubAgent::restore_from_backup(
       Ok(())
     }
     (None, None) => {
-      let had_state = !(self.state is Empty)
-      self.state = Empty
+      let had_state = !(self.state() is Empty)
+      self.set_state(Empty)
       if had_state {
         self.append_audit(
           actor,
@@ -307,7 +260,7 @@ pub fn PubAgent::get_pending_enrichment(
   match require_internal_caller(principal) {
     Err(e) => Err(e)
     Ok(_) =>
-      match self.state {
+      match self.state() {
         Active(pending_enrichment~, ..) => Ok(pending_enrichment)
         Empty | Tombstoned(..) => Ok(None)
       }
@@ -315,9 +268,19 @@ pub fn PubAgent::get_pending_enrichment(
 }
 
 ///|
+const MAX_MERGED_BEERS : Int = 2000
+
+///|
+const MAX_MERGED_MENTIONS : Int = 100
+
+///|
+const MAX_MERGED_PHOTOS : Int = 32
+
+///|
 /// Pure merge of an incoming imported/synced `Place` onto an existing stored `Place`.
 /// Always merges additive provenance (check-ins, sources, exposure mentions, photos,
-/// visit stats) while protecting manually-edited fields and preserving `Ignored` / `Included`.
+/// visit stats) while enforcing sanitize caps, protecting manually-edited fields,
+/// and preserving `Ignored` / `Included`.
 fn merge_imported_place(
   pub_id : String,
   existing : Place,
@@ -331,8 +294,20 @@ fn merge_imported_place(
     existing.untappd_avg_rating,
     incoming.untappd_avg_rating,
   )
+  let capped_beers : Array[BeerCheckin] = if bm.beers.length() <= MAX_MERGED_BEERS {
+    bm.beers
+  } else {
+    let trimmed : Array[BeerCheckin] = []
+    for i = 0; i < MAX_MERGED_BEERS; i = i + 1 {
+      trimmed.push(bm.beers[i])
+    }
+    trimmed
+  }
   let merged_sources = existing.sources.copy()
   for src in incoming.sources {
+    if merged_sources.length() >= 8 {
+      break
+    }
     if !merged_sources.contains(src) {
       merged_sources.push(src)
     }
@@ -343,6 +318,9 @@ fn merge_imported_place(
     seen_mentions[m.id] = true
   }
   for m in incoming.exposure_mentions {
+    if merged_mentions.length() >= MAX_MERGED_MENTIONS {
+      break
+    }
     if !m.id.is_empty() && !seen_mentions.contains(m.id) {
       seen_mentions[m.id] = true
       merged_mentions.push(m)
@@ -350,6 +328,9 @@ fn merge_imported_place(
   }
   let merged_photos = existing.photos.copy()
   for ph in incoming.photos {
+    if merged_photos.length() >= MAX_MERGED_PHOTOS {
+      break
+    }
     if !merged_photos.contains(ph) {
       merged_photos.push(ph)
     }
@@ -416,7 +397,7 @@ fn merge_imported_place(
   let merged : Place = {
     ..base,
     sources: merged_sources,
-    untappd_beers: bm.beers,
+    untappd_beers: capped_beers,
     untappd_checkin_count: next_checkins,
     untappd_unique_beers: bm.unique_beers,
     untappd_avg_rating: bm.avg_rating,
@@ -443,7 +424,8 @@ pub fn PubAgent::upsert_from_import(
     Err(e) => return Err(e)
     Ok(_) => ()
   }
-  if self.state is Tombstoned(..) {
+  let cur_state = self.state()
+  if cur_state is Tombstoned(..) {
     return Err(
       Conflict("Venue '\{self.id}' is tombstoned and cannot be re-imported"),
     )
@@ -455,7 +437,7 @@ pub fn PubAgent::upsert_from_import(
   if incoming.status == Deleted {
     return Err(Validation("Cannot import a venue with status Deleted"))
   }
-  match self.state {
+  match cur_state {
     Active(place=existing, ..) => {
       let (merged, added_beers) = merge_imported_place(
         self.id,
@@ -463,7 +445,7 @@ pub fn PubAgent::upsert_from_import(
         incoming,
       )
       if merged != existing {
-        self.state = Active(place=merged, pending_enrichment=None)
+        self.set_state(Active(place=merged, pending_enrichment=None))
         let action : AuditAction = if existing.manually_edited {
           ImportMerge
         } else {
@@ -479,7 +461,7 @@ pub fn PubAgent::upsert_from_import(
     }
     Empty => {
       let stored : Place = { ..incoming, id: self.id }
-      self.state = Active(place=stored, pending_enrichment=None)
+      self.set_state(Active(place=stored, pending_enrichment=None))
       self.append_audit(actor, Import, "Imported venue '\{stored.name}'")
       Ok(stored)
     }
@@ -502,8 +484,13 @@ pub fn PubAgent::create_manual(
     Err(e) => return Err(e)
     Ok(_) => ()
   }
-  if self.state is Active(..) {
-    return Err(Conflict("Venue '\{self.id}' already exists"))
+  match self.state() {
+    Active(..) => return Err(Conflict("Venue '\{self.id}' already exists"))
+    Tombstoned(..) =>
+      return Err(
+        Conflict("Venue '\{self.id}' is tombstoned; restore it instead"),
+      )
+    Empty => ()
   }
   let sanitized = match sanitize_place(place_raw) {
     Ok(p) => p
@@ -513,7 +500,7 @@ pub fn PubAgent::create_manual(
     return Err(Validation("Cannot create a venue with status Deleted"))
   }
   let stored : Place = { ..sanitized, id: self.id, manually_edited: true }
-  self.state = Active(place=stored, pending_enrichment=None)
+  self.set_state(Active(place=stored, pending_enrichment=None))
   self.append_audit(actor, Create, "Created venue '\{stored.name}'")
   Ok(stored)
 }
@@ -530,7 +517,7 @@ pub fn PubAgent::apply_patch(
     Err(e) => return Err(e)
     Ok(_) => ()
   }
-  let current = match self.state {
+  let current = match self.state() {
     Active(place~, ..) => place
     Empty | Tombstoned(..) =>
       return Err(NotFound("Venue '\{self.id}' not found"))
@@ -538,7 +525,7 @@ pub fn PubAgent::apply_patch(
   match apply_place_patch(current, patch, mark_manual=true) {
     Ok(updated) => {
       // Invalidate any stale enrichment proposal after a manual edit
-      self.state = Active(place=updated, pending_enrichment=None)
+      self.set_state(Active(place=updated, pending_enrichment=None))
       self.append_audit(actor, Patch, "Updated venue '\{updated.name}'")
       Ok(updated)
     }
@@ -557,7 +544,7 @@ pub fn PubAgent::soft_delete(
     Err(e) => return Err(e)
     Ok(_) => ()
   }
-  let current = match self.state {
+  let current = match self.state() {
     Active(place~, ..) => place
     Empty | Tombstoned(..) =>
       return Err(NotFound("Venue '\{self.id}' not found"))
@@ -572,9 +559,11 @@ pub fn PubAgent::soft_delete(
     previous_status: current.status,
     identity_keys: identity_keys_for_place(current),
   }
-  self.state = Tombstoned(
-    tombstone=entry,
-    archived_place=Some({ ..current, status: Deleted }),
+  self.set_state(
+    Tombstoned(
+      tombstone=entry,
+      archived_place=Some({ ..current, status: Deleted }),
+    ),
   )
   self.append_audit(actor, Delete, "Soft-deleted venue '\{current.name}'")
   Ok(entry)
@@ -591,7 +580,7 @@ pub fn PubAgent::restore(
     Err(e) => return Err(e)
     Ok(_) => ()
   }
-  let (ts, archived) = match self.state {
+  let (ts, archived) = match self.state() {
     Tombstoned(tombstone~, archived_place=Some(p)) => (tombstone, p)
     Tombstoned(archived_place=None, ..) =>
       return Err(NotFound("Venue '\{self.id}' has no recoverable record"))
@@ -603,7 +592,7 @@ pub fn PubAgent::restore(
     other => other
   }
   let restored : Place = { ..archived, status: restored_status }
-  self.state = Active(place=restored, pending_enrichment=None)
+  self.set_state(Active(place=restored, pending_enrichment=None))
   self.append_audit(actor, Restore, "Restored venue '\{restored.name}'")
   Ok(restored)
 }
@@ -620,12 +609,12 @@ pub fn PubAgent::set_pending_enrichment(
     Err(e) => return Err(e)
     Ok(_) => ()
   }
-  let current = match self.state {
+  let current = match self.state() {
     Active(place~, ..) => place
     Empty | Tombstoned(..) =>
       return Err(NotFound("Venue '\{self.id}' not found"))
   }
-  self.state = Active(place=current, pending_enrichment=Some(proposal))
+  self.set_state(Active(place=current, pending_enrichment=Some(proposal)))
   self.append_audit(
     actor,
     EnrichPropose,
@@ -646,7 +635,7 @@ pub fn PubAgent::apply_pending_enrichment(
     Err(e) => return Err(e)
     Ok(_) => ()
   }
-  let (current, proposal) = match self.state {
+  let (current, proposal) = match self.state() {
     Active(place~, pending_enrichment=Some(pr)) => (place, pr)
     Active(pending_enrichment=None, ..) =>
       return Err(
@@ -656,7 +645,7 @@ pub fn PubAgent::apply_pending_enrichment(
       return Err(NotFound("Venue '\{self.id}' not found"))
   }
   if !proposal.has_changes {
-    self.state = Active(place=current, pending_enrichment=None)
+    self.set_state(Active(place=current, pending_enrichment=None))
     return Err(
       Validation("Pending enrichment proposal contains no field changes to apply"),
     )
@@ -711,7 +700,7 @@ pub fn PubAgent::apply_pending_enrichment(
     google_primary_type: next_gp_pt,
     google_types: next_gp_types,
   }
-  self.state = Active(place=updated, pending_enrichment=None)
+  self.set_state(Active(place=updated, pending_enrichment=None))
   self.append_audit(
     actor,
     EnrichApply,
@@ -731,8 +720,8 @@ pub fn PubAgent::discard_pending_enrichment(
     Err(e) => return Err(e)
     Ok(_) => ()
   }
-  if self.state is Active(place~, pending_enrichment=Some(pr)) {
-    self.state = Active(place~, pending_enrichment=None)
+  if self.state() is Active(place~, pending_enrichment=Some(pr)) {
+    self.set_state(Active(place~, pending_enrichment=None))
     self.append_audit(
       actor,
       EnrichDiscard,
