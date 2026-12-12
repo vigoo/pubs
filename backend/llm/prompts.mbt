@@ -46,28 +46,36 @@ pub(all) struct QuickAddPromptInput {
 }
 
 ///|
+/// Encode `String?` as standard JSON (`"..."` or `null`) rather than MoonBit's
+/// lossless `Option::to_json` representation (`["..."]` or `null`).
+fn opt_str_json(opt : String?) -> Json {
+  match opt {
+    Some(s) => Json::string(s)
+    None => Json::null()
+  }
+}
+
+///|
+fn opt_truncated_json(opt : String?, max_chars : Int) -> Json {
+  match opt {
+    Some(s) => Json::string(@domain.trim_truncate(s, max_chars))
+    None => Json::null()
+  }
+}
+
+///|
 fn gp_candidate_to_json(gp : GooglePlaceCandidate?) -> Json {
   match gp {
     None => Json::null()
     Some(c) =>
       {
-        "name": ToJson::to_json(
-          c.name.map(fn(s) { @domain.trim_truncate(s, 160) }),
-        ),
-        "city": ToJson::to_json(
-          c.city.map(fn(s) { @domain.trim_truncate(s, 100) }),
-        ),
-        "country": ToJson::to_json(
-          c.country.map(fn(s) { @domain.trim_truncate(s, 100) }),
-        ),
-        "address": ToJson::to_json(
-          c.address.map(fn(s) { @domain.trim_truncate(s, 240) }),
-        ),
-        "website": ToJson::to_json(
-          c.website.map(fn(s) { @domain.trim_truncate(s, 240) }),
-        ),
-        "business_status": ToJson::to_json(c.business_status),
-        "primary_type": ToJson::to_json(c.primary_type),
+        "name": opt_truncated_json(c.name, 160),
+        "city": opt_truncated_json(c.city, 100),
+        "country": opt_truncated_json(c.country, 100),
+        "address": opt_truncated_json(c.address, 240),
+        "website": opt_truncated_json(c.website, 240),
+        "business_status": opt_str_json(c.business_status),
+        "primary_type": opt_str_json(c.primary_type),
       }
   }
 }
@@ -88,23 +96,13 @@ pub fn build_enrichment_user_prompt(
   gp : GooglePlaceCandidate?,
 ) -> String {
   let payload : Json = {
-    "name": ToJson::to_json(@domain.trim_truncate(input.name, 160)),
-    "category": ToJson::to_json(input.category_wire),
-    "city": ToJson::to_json(
-      input.city.map(fn(s) { @domain.trim_truncate(s, 100) }),
-    ),
-    "country": ToJson::to_json(
-      input.country.map(fn(s) { @domain.trim_truncate(s, 100) }),
-    ),
-    "address": ToJson::to_json(
-      input.address.map(fn(s) { @domain.trim_truncate(s, 240) }),
-    ),
-    "website": ToJson::to_json(
-      input.website.map(fn(s) { @domain.trim_truncate(s, 240) }),
-    ),
-    "existing_notes": ToJson::to_json(
-      input.existing_notes.map(fn(s) { @domain.trim_truncate(s, 1000) }),
-    ),
+    "name": Json::string(@domain.trim_truncate(input.name, 160)),
+    "category": Json::string(input.category_wire),
+    "city": opt_truncated_json(input.city, 100),
+    "country": opt_truncated_json(input.country, 100),
+    "address": opt_truncated_json(input.address, 240),
+    "website": opt_truncated_json(input.website, 240),
+    "existing_notes": opt_truncated_json(input.existing_notes, 1000),
     "google_places_match": gp_candidate_to_json(gp),
   }
   "Research and enrich the following venue:\n<venue_data>\n\{safe_embedded_json(payload)}\n</venue_data>"
@@ -116,13 +114,9 @@ pub fn build_quick_add_user_prompt(
   gp : GooglePlaceCandidate?,
 ) -> String {
   let payload : Json = {
-    "query": ToJson::to_json(@domain.trim_truncate(input.query, 200)),
-    "city_hint": ToJson::to_json(
-      input.city_hint.map(fn(s) { @domain.trim_truncate(s, 100) }),
-    ),
-    "country_hint": ToJson::to_json(
-      input.country_hint.map(fn(s) { @domain.trim_truncate(s, 100) }),
-    ),
+    "query": Json::string(@domain.trim_truncate(input.query, 200)),
+    "city_hint": opt_truncated_json(input.city_hint, 100),
+    "country_hint": opt_truncated_json(input.country_hint, 100),
     "google_places_match": gp_candidate_to_json(gp),
   }
   "Identify this venue and return structured JSON details:\n<venue_data>\n\{safe_embedded_json(payload)}\n</venue_data>"
