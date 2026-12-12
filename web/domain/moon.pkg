@@ -1,3 +1,5 @@
 import {
   "moonbitlang/core/json",
+  "moonbitstack/moonucd",
+  "moonbitstack/moonucd/normalize" @ucd_norm,
 }

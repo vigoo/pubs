@@ -9,6 +9,9 @@ import {
   "vigoo/gemini_client@0.1.0",
   "vigoo/openai_client@0.1.0",
   "vigoo/anthropic_client@0.1.0",
+  "moonbitstack/moondate@0.2.2",
+  "moonbitstack/moonucd@0.2.2",
+  "moonbitstack/mooncsv@0.0.1",
 }
 
 readme = "README.md"

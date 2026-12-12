@@ -116,321 +116,162 @@ pub fn parse_untappd_rss_url(raw : String) -> Result[(String, String), String] {
 }
 
 ///|
-fn is_ascii_digit(ch : Char) -> Bool {
-  ch >= '0' && ch <= '9'
-}
-
-///|
-/// Parse strictly unsigned ASCII decimal digits `[0-9]+` (rejects signs and whitespace).
-fn parse_uint_ascii(s : String) -> Int? {
-  let chars = s.to_array()
-  if chars.is_empty() || chars.length() > 9 {
-    return None
-  }
-  let mut val = 0
-  for ch in chars {
-    if !is_ascii_digit(ch) {
-      return None
-    }
-    val = val * 10 + (ch.to_int() - '0'.to_int())
-  }
-  Some(val)
-}
-
-///|
-fn is_leap_year(year : Int) -> Bool {
-  (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
-}
-
-///|
-fn days_in_month(year : Int, month : Int) -> Int {
-  match month {
-    1 | 3 | 5 | 7 | 8 | 10 | 12 => 31
-    4 | 6 | 9 | 11 => 30
-    2 => if is_leap_year(year) { 29 } else { 28 }
-    _ => 0
-  }
-}
-
-///|
-/// Return true if `s` looks like a canonical ISO-8601 date/timestamp (`YYYY-MM-DD...`).
+/// Return true if `s` parses as a valid ISO-8601 / RFC 3339 date or timestamp.
 fn is_iso_timestamp_like(s : String) -> Bool {
-  let c = s.to_array()
-  c.length() >= 10 &&
-  is_ascii_digit(c[0]) &&
-  is_ascii_digit(c[1]) &&
-  is_ascii_digit(c[2]) &&
-  is_ascii_digit(c[3]) &&
-  c[4] == '-' &&
-  is_ascii_digit(c[5]) &&
-  is_ascii_digit(c[6]) &&
-  c[7] == '-' &&
-  is_ascii_digit(c[8]) &&
-  is_ascii_digit(c[9])
+  try {
+    ignore(@moondate.parse(s.trim()))
+    true
+  } catch {
+    _ => false
+  }
 }
 
 ///|
-/// Normalize Untappd CSV timestamp `"YYYY-MM-DD HH:MM:SS"` into canonical UTC ISO-8601
-/// `"YYYY-MM-DDTHH:MM:SSZ"` after verifying all digit positions.
+/// Normalize Untappd CSV timestamp `"YYYY-MM-DD HH:MM:SS"` (or any RFC 3339 timestamp)
+/// into canonical UTC ISO-8601 `"YYYY-MM-DDTHH:MM:SSZ"` via `moonbitstack/moondate`.
 pub fn normalize_csv_timestamp_to_iso(raw : String) -> String {
   let trimmed = raw.trim().to_owned()
-  let c = trimmed.to_array()
-  if c.length() == 19 &&
-    is_iso_timestamp_like(trimmed) &&
-    c[10] == ' ' &&
-    is_ascii_digit(c[11]) &&
-    is_ascii_digit(c[12]) &&
-    c[13] == ':' &&
-    is_ascii_digit(c[14]) &&
-    is_ascii_digit(c[15]) &&
-    c[16] == ':' &&
-    is_ascii_digit(c[17]) &&
-    is_ascii_digit(c[18]) {
-    let sb = StringBuilder()
-    for i = 0; i < 19; i = i + 1 {
-      sb.write_char(if i == 10 { 'T' } else { c[i] })
-    }
-    sb.write_char('Z')
-    sb.to_string()
-  } else {
-    trimmed
-  }
-}
-
-///|
-/// Convert civil date `(year, month 1..12, day 1..31)` to days since 1970-01-01
-/// (Howard Hinnant's days-from-civil algorithm).
-fn days_from_civil(year : Int, month : Int, day : Int) -> Int64 {
-  let y = (if month <= 2 { year - 1 } else { year }).to_int64()
-  let era = (if y >= 0L { y } else { y - 399L }) / 400L
-  let yoe = (y - era * 400L).to_int()
-  let m_adj = if month > 2 { month - 3 } else { month + 9 }
-  let doy = (153 * m_adj + 2) / 5 + day - 1
-  let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
-  era * 146097L + doe.to_int64() - 719468L
-}
-
-///|
-/// Split a string on any ASCII whitespace (`' '`, `'\t'`, `'\r'`, `'\n'`).
-fn split_ascii_ws(s : String) -> Array[String] {
-  let out : Array[String] = []
-  let mut cur = StringBuilder()
-  let mut has_chars = false
-  for ch in s {
-    if ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n' {
-      if has_chars {
-        out.push(cur.to_string())
-        cur = StringBuilder()
-        has_chars = false
+  match (try Some(@moondate.parse(trimmed)) catch { _ => None }) {
+    Some(Plain(date~, time~)) =>
+      @moondate.Moment::combine(date, time, zone=Utc).isoformat(fraction=0)
+    Some(Zoned(_) as z) =>
+      match z.epoch() {
+        Some(ep) => format_utc_iso_from_epoch_secs(ep)
+        None => trimmed
       }
-    } else {
-      cur.write_char(ch)
-      has_chars = true
-    }
+    _ => trimmed
   }
-  if has_chars {
-    out.push(cur.to_string())
-  }
-  out
 }
 
 ///|
-/// Parse an RFC 2822 RSS `pubDate` (e.g. `"Fri, 10 Dec 2026 20:00:00 +0000"` or `"-0500"`)
-/// into canonical UTC ISO-8601 (`"2026-12-10T20:00:00Z"`). Validates calendar days/leap years
-/// and strict timezone offsets, returning `None` on invalid or unrecognized inputs.
+fn normalize_rfc2822_tz(raw : String) -> String? {
+  let parts : Array[String] = []
+  for p in raw.trim().split(" ") {
+    let t = p.trim().to_owned()
+    if !t.is_empty() {
+      parts.push(t)
+    }
+  }
+  if parts.is_empty() {
+    return None
+  }
+  let last_idx = parts.length() - 1
+  let tz_upper = parts[last_idx].to_upper()
+  let mapped = match tz_upper {
+    "GMT" | "UT" | "UTC" | "Z" => Some("+0000")
+    "EST" => Some("-0500")
+    "EDT" => Some("-0400")
+    "CST" => Some("-0600")
+    "CDT" => Some("-0500")
+    "MST" => Some("-0700")
+    "MDT" => Some("-0600")
+    "PST" => Some("-0800")
+    "PDT" => Some("-0700")
+    _ => None
+  }
+  match mapped {
+    Some(off) => parts[last_idx] = off
+    None => {
+      // Strictly validate numeric offsets (`±HHMM`, HH <= 23, MM <= 59) because
+      // `moondate::parse_layout("-0700")` accepts out-of-range offsets like `+9999`.
+      let tzc = tz_upper.to_array()
+      if tzc.length() != 5 || (tzc[0] != '+' && tzc[0] != '-') {
+        return None
+      }
+      for k = 1; k < 5; k = k + 1 {
+        if tzc[k] < '0' || tzc[k] > '9' {
+          return None
+        }
+      }
+      let hh = (tzc[1].to_int() - '0'.to_int()) * 10 +
+        (tzc[2].to_int() - '0'.to_int())
+      let mm = (tzc[3].to_int() - '0'.to_int()) * 10 +
+        (tzc[4].to_int() - '0'.to_int())
+      if hh > 23 || mm > 59 {
+        return None
+      }
+    }
+  }
+  Some(parts.join(" "))
+}
+
+///|
+/// Parse an RFC 2822 RSS `pubDate` (e.g. `"Fri, 10 Dec 2026 20:00:00 +0000"`, `"-0500"`, or `"GMT"`)
+/// into canonical UTC ISO-8601 (`"2026-12-10T20:00:00Z"`) using `moonbitstack/moondate`.
 pub fn parse_rfc2822_to_utc_iso(raw : String) -> String? {
-  let mut s = raw.trim().to_owned()
-  if s.is_empty() {
+  let trimmed = raw.trim().to_owned()
+  if trimmed.is_empty() {
     return None
   }
-  let chars = s.to_array()
-  for i = 0; i < chars.length(); i = i + 1 {
-    if chars[i] == ',' {
-      s = slice_from_chars(chars, i + 1, chars.length()).trim().to_owned()
-      break
+  // Strip optional weekday prefix ("Fri, ") so RFC 2822 dates with mismatched/omitted
+  // weekday names parse uniformly while still strictly validating calendar dates & offsets.
+  let no_dow = match trimmed.split_once(",") {
+    Some((_, rest)) => rest.trim().to_owned()
+    None => trimmed
+  }
+  let normalized = match normalize_rfc2822_tz(no_dow) {
+    Some(s) => s
+    None => return None
+  }
+  let layouts = [
+    "02 Jan 2006 15:04:05 -0700",
+    "2 Jan 2006 15:04:05 -0700",
+    "02 Jan 2006 15:04 -0700",
+    "2 Jan 2006 15:04 -0700",
+    "02 Jan 06 15:04:05 -0700",
+    "2 Jan 06 15:04:05 -0700",
+  ]
+  for layout in layouts {
+    match (try Some(@moondate.parse_layout(normalized, layout)) catch {
+      _ => None
+    }) {
+      Some(m) =>
+        if m.epoch() is Some(ep) {
+          return Some(format_utc_iso_from_epoch_secs(ep))
+        }
+      None => ()
     }
   }
-  let toks = split_ascii_ws(s)
-  if toks.length() < 4 || toks.length() > 5 {
-    return None
-  }
-  let month = match toks[1].to_lower() {
-    "jan" => 1
-    "feb" => 2
-    "mar" => 3
-    "apr" => 4
-    "may" => 5
-    "jun" => 6
-    "jul" => 7
-    "aug" => 8
-    "sep" => 9
-    "oct" => 10
-    "nov" => 11
-    "dec" => 12
-    _ => return None
-  }
-  let year = match parse_uint_ascii(toks[2]) {
-    Some(y) if y >= 1970 && y <= 2999 => y
-    Some(y) if toks[2].length() == 2 =>
-      if y < 50 { 2000 + y } else { 1900 + y }
-    _ => return None
-  }
-  let max_day = days_in_month(year, month)
-  let day = match parse_uint_ascii(toks[0]) {
-    Some(d) if d >= 1 && d <= max_day => d
-    _ => return None
-  }
-  let time_parts : Array[String] = []
-  for tp in toks[3].split(":") {
-    time_parts.push(tp.to_owned())
-  }
-  if time_parts.length() != 2 && time_parts.length() != 3 {
-    return None
-  }
-  let hour = match parse_uint_ascii(time_parts[0]) {
-    Some(h) if h >= 0 && h <= 23 => h
-    _ => return None
-  }
-  let minute = match parse_uint_ascii(time_parts[1]) {
-    Some(m) if m >= 0 && m <= 59 => m
-    _ => return None
-  }
-  let second = if time_parts.length() == 3 {
-    match parse_uint_ascii(time_parts[2]) {
-      Some(sec) if sec >= 0 && sec <= 60 => if sec == 60 { 59 } else { sec }
-      _ => return None
-    }
-  } else {
-    0
-  }
-  let mut tz_offset_secs : Int64 = 0L
-  if toks.length() == 5 {
-    let tz = toks[4].to_upper()
-    let tzc = tz.to_array()
-    if tzc.length() == 5 && (tzc[0] == '+' || tzc[0] == '-') {
-      let sign : Int64 = if tzc[0] == '+' { 1L } else { -1L }
-      let tzh = match parse_uint_ascii(slice_from_chars(tzc, 1, 3)) {
-        Some(h) if h <= 23 => h
-        _ => return None
-      }
-      let tzm = match parse_uint_ascii(slice_from_chars(tzc, 3, 5)) {
-        Some(m) if m <= 59 => m
-        _ => return None
-      }
-      tz_offset_secs = sign * (tzh.to_int64() * 3600L + tzm.to_int64() * 60L)
-    } else if tz == "GMT" || tz == "UT" || tz == "UTC" || tz == "Z" {
-      tz_offset_secs = 0L
-    } else if tz == "EST" {
-      tz_offset_secs = -18000L
-    } else if tz == "EDT" {
-      tz_offset_secs = -14400L
-    } else if tz == "CST" {
-      tz_offset_secs = -21600L
-    } else if tz == "CDT" {
-      tz_offset_secs = -18000L
-    } else if tz == "MST" {
-      tz_offset_secs = -25200L
-    } else if tz == "MDT" {
-      tz_offset_secs = -21600L
-    } else if tz == "PST" {
-      tz_offset_secs = -28800L
-    } else if tz == "PDT" {
-      tz_offset_secs = -25200L
-    } else {
-      return None
-    }
-  }
-  let local_secs = days_from_civil(year, month, day) * 86400L +
-    hour.to_int64() * 3600L +
-    minute.to_int64() * 60L +
-    second.to_int64()
-  let utc_secs = local_secs - tz_offset_secs
-  Some(format_utc_iso_from_epoch_secs(utc_secs))
+  None
 }
 
 ///|
-/// RFC 4180 CSV parser handling quoted fields, `""` escaped quotes, embedded newlines,
-/// UTF-8 BOM, CRLF/LF line endings, size caps, and unterminated quote detection.
+/// RFC 4180 CSV parser backed by `moonbitstack/mooncsv`, handling quoted fields,
+/// `""` escaped quotes, embedded newlines, UTF-8 BOM, CRLF/LF line endings,
+/// size/row caps, and unterminated quote detection.
 pub fn parse_csv_rows(input : String) -> Result[Array[Array[String]], String] {
-  // Check length BEFORE allocating Array[Char]
   if input.length() > MAX_CSV_INPUT_CHARS {
     return Err("CSV payload exceeds maximum allowed size")
   }
-  let chars = input.to_array()
-  let n = chars.length()
-  let mut i = 0
-  if n > 0 && chars[0] == '\u{feff}' {
-    i = 1
+  let clean : StringView = match input.strip_prefix("\u{feff}") {
+    Some(rest) => rest
+    None => input[:]
+  }
+  let dialect : @mooncsv.Dialect = {
+    ..@mooncsv.Dialect::csv(),
+    has_header: false,
+    flexible_arity: true,
+    max_field_bytes: 1_048_576,
+    max_record_bytes: 4_194_304,
+  }
+  let (_, records) = @mooncsv.parse_string(clean, dialect~) catch {
+    @mooncsv.Refused::UnterminatedQuote(line~, ..) =>
+      return Err("Unterminated quoted field in CSV (line \{line})")
+    @mooncsv.Refused::BareQuote(line~, ..) =>
+      return Err("Malformed quote in CSV (line \{line})")
+    @mooncsv.Refused::Exceeded(kind~, limit~, ..) =>
+      return Err("CSV \{kind} exceeds maximum allowed limit (\{limit})")
+    err => return Err("Invalid CSV payload: \{err}")
   }
   let rows : Array[Array[String]] = []
-  let mut cur_row : Array[String] = []
-  let mut field = StringBuilder()
-  let mut in_quotes = false
-  let mut field_started = false
-
-  while i < n {
-    let ch = chars[i]
-    if in_quotes {
-      if ch == '"' {
-        if i + 1 < n && chars[i + 1] == '"' {
-          field.write_char('"')
-          i += 2
-          continue
-        } else {
-          in_quotes = false
-          i += 1
-          continue
-        }
-      } else {
-        field.write_char(ch)
-        i += 1
-        continue
-      }
-    } else if ch == '"' && !field_started {
-      in_quotes = true
-      field_started = true
-      i += 1
-      continue
-    } else if ch == ',' {
-      cur_row.push(field.to_string())
-      field = StringBuilder()
-      field_started = false
-      i += 1
-      continue
-    } else if ch == '\r' || ch == '\n' {
-      if ch == '\r' && i + 1 < n && chars[i + 1] == '\n' {
-        i += 2
-      } else {
-        i += 1
-      }
-      cur_row.push(field.to_string())
-      field = StringBuilder()
-      field_started = false
-      if !(cur_row.length() == 1 && cur_row[0].trim().is_empty()) {
-        rows.push(cur_row)
-        if rows.length() > MAX_CSV_ROWS {
-          return Err("CSV exceeds maximum row limit (\{MAX_CSV_ROWS})")
-        }
-      }
-      cur_row = []
-      continue
-    } else {
-      field.write_char(ch)
-      field_started = true
-      i += 1
+  for rec in records {
+    let fields = rec.fields().to_owned()
+    if fields.length() == 1 && fields[0].trim().is_empty() {
       continue
     }
-  }
-  if in_quotes {
-    return Err("Unterminated quoted field in CSV")
-  }
-  if field_started || !cur_row.is_empty() {
-    cur_row.push(field.to_string())
-    if !(cur_row.length() == 1 && cur_row[0].trim().is_empty()) {
-      rows.push(cur_row)
-      if rows.length() > MAX_CSV_ROWS {
-        return Err("CSV exceeds maximum row limit (\{MAX_CSV_ROWS})")
-      }
+    rows.push(fields)
+    if rows.length() > MAX_CSV_ROWS {
+      return Err("CSV exceeds maximum row limit (\{MAX_CSV_ROWS})")
     }
   }
   Ok(rows)

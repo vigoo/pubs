@@ -73,37 +73,18 @@ pub fn safe_http_url(raw : String) -> String? {
 }
 
 ///|
-/// Fold common Latin diacritics and ligatures (both upper & lower case, since
-/// MoonBit's `String::to_lower()` is ASCII-only) to ASCII equivalents.
-fn fold_latin_char(ch : Char) -> String? {
+/// Fold non-decomposing lowercase Latin letters that Unicode NFKD does not break down
+/// into base ASCII + combining marks.
+fn fold_non_decomposing_latin(ch : Char) -> String? {
   match ch {
-    'Á' | 'À' | 'Â' | 'Ä' | 'Ã' | 'Å' | 'Ā' | 'Ă' | 'Ą'
-    | 'á' | 'à' | 'â' | 'ä' | 'ã' | 'å' | 'ā' | 'ă' | 'ą' => Some("a")
-    'Æ' | 'æ' => Some("ae")
-    'Ç' | 'Ć' | 'Č' | 'Ĉ' | 'Ċ' | 'ç' | 'ć' | 'č' | 'ĉ' | 'ċ' => Some("c")
-    'Ď' | 'Đ' | 'Ð' | 'ď' | 'đ' | 'ð' => Some("d")
-    'É' | 'È' | 'Ê' | 'Ë' | 'Ē' | 'Ĕ' | 'Ė' | 'Ę' | 'Ě'
-    | 'é' | 'è' | 'ê' | 'ë' | 'ē' | 'ĕ' | 'ė' | 'ę' | 'ě' => Some("e")
-    'Ğ' | 'Ĝ' | 'Ġ' | 'Ģ' | 'ğ' | 'ĝ' | 'ġ' | 'ģ' => Some("g")
-    'Ĥ' | 'Ħ' | 'ĥ' | 'ħ' => Some("h")
-    'Í' | 'Ì' | 'Î' | 'Ï' | 'Ĩ' | 'Ī' | 'Ĭ' | 'Į' | 'İ'
-    | 'í' | 'ì' | 'î' | 'ï' | 'ĩ' | 'ī' | 'ĭ' | 'į' | 'ı' => Some("i")
-    'Ĵ' | 'ĵ' => Some("j")
-    'Ķ' | 'ķ' => Some("k")
-    'Ĺ' | 'Ļ' | 'Ľ' | 'Ŀ' | 'Ł' | 'ĺ' | 'ļ' | 'ľ' | 'ŀ' | 'ł' => Some("l")
-    'Ñ' | 'Ń' | 'Ņ' | 'Ň' | 'ñ' | 'ń' | 'ņ' | 'ň' => Some("n")
-    'Ó' | 'Ò' | 'Ô' | 'Ö' | 'Õ' | 'Ø' | 'Ō' | 'Ŏ' | 'Ő'
-    | 'ó' | 'ò' | 'ô' | 'ö' | 'õ' | 'ø' | 'ō' | 'ŏ' | 'ő' => Some("o")
-    'Œ' | 'œ' => Some("oe")
-    'Ŕ' | 'Ŗ' | 'Ř' | 'ŕ' | 'ŗ' | 'ř' => Some("r")
-    'Ś' | 'Ŝ' | 'Ş' | 'Š' | 'Ș' | 'ś' | 'ŝ' | 'ş' | 'š' | 'ș' => Some("s")
-    'ẞ' | 'ß' => Some("ss")
-    'Ţ' | 'Ť' | 'Ŧ' | 'Þ' | 'Ț' | 'ţ' | 'ť' | 'ŧ' | 'þ' | 'ț' => Some("t")
-    'Ú' | 'Ù' | 'Û' | 'Ü' | 'Ũ' | 'Ū' | 'Ŭ' | 'Ů' | 'Ű' | 'Ų'
-    | 'ú' | 'ù' | 'û' | 'ü' | 'ũ' | 'ū' | 'ŭ' | 'ů' | 'ű' | 'ų' => Some("u")
-    'Ŵ' | 'ŵ' => Some("w")
-    'Ý' | 'Ÿ' | 'Ŷ' | 'ý' | 'ÿ' | 'ŷ' => Some("y")
-    'Ź' | 'Ż' | 'Ž' | 'ź' | 'ż' | 'ž' => Some("z")
+    'æ' => Some("ae")
+    'œ' => Some("oe")
+    'ø' => Some("o")
+    'ł' => Some("l")
+    'đ' | 'ð' => Some("d")
+    'þ' | 'ŧ' => Some("t")
+    'ħ' => Some("h")
+    'ı' => Some("i")
     _ => None
   }
 }
@@ -140,19 +121,25 @@ fn fnv1a_hex8(s : String) -> String {
 /// and appends a deterministic FNV-1a hash whenever non-Latin characters are
 /// present (`東京` -> `u-xxxxxxxx`) so distinct non-Latin names never collide.
 pub fn slug_key(raw : String) -> String {
-  let normalized = raw.trim().to_owned().to_lower()
-  if normalized.is_empty() {
+  let trimmed = raw.trim().to_owned()
+  if trimmed.is_empty() {
     return ""
   }
+  let folded = @moonucd.fold(trimmed)
+  let decomposed = @ucd_norm.normalize(NFKD, folded)
   let sb = StringBuilder()
   let mut last_dash = true
   let mut has_unfolded_non_ascii = false
-  for ch in normalized {
+  for ch in decomposed {
+    match @moonucd.category(ch) {
+      Mn | Mc | Me => continue
+      _ => ()
+    }
     if (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') {
       sb.write_char(ch)
       last_dash = false
-    } else if fold_latin_char(ch) is Some(folded) {
-      sb.write_string(folded)
+    } else if fold_non_decomposing_latin(ch) is Some(rep) {
+      sb.write_string(rep)
       last_dash = false
     } else if ch.to_int() > 127 {
       has_unfolded_non_ascii = true
@@ -170,7 +157,7 @@ pub fn slug_key(raw : String) -> String {
     res = res.strip_suffix("-").unwrap().to_owned()
   }
   if has_unfolded_non_ascii {
-    let h = fnv1a_hex8(normalized)
+    let h = fnv1a_hex8(folded)
     if res.is_empty() {
       "u-\{h}"
     } else {
@@ -317,8 +304,8 @@ pub fn normalize_country(raw : String) -> String {
   if trimmed.is_empty() {
     return ""
   }
-  match trimmed {
-    "Ελλάδα" | "ελλάδα" | "ΕΛΛΑΔΑ" | "ΕΛΛΆΔΑ" => return "Greece"
+  match @moonucd.lower(trimmed) {
+    "ελλάδα" | "ελλαδα" => return "Greece"
     "日本" => return "Japan"
     _ => ()
   }
@@ -355,32 +342,7 @@ pub fn normalize_country(raw : String) -> String {
 
 ///|
 /// Format Unix epoch seconds into UTC ISO-8601 (`YYYY-MM-DDTHH:MM:SSZ`)
-/// using Howard Hinnant's civil-from-days algorithm.
+/// using `moonbitstack/moondate`.
 pub fn format_utc_iso_from_epoch_secs(total_secs : Int64) -> String {
-  let mut days = total_secs / 86400L
-  let mut rem = total_secs % 86400L
-  if rem < 0L {
-    rem = rem + 86400L
-    days = days - 1L
-  }
-  let hour = (rem / 3600L).to_int()
-  let minute = ((rem % 3600L) / 60L).to_int()
-  let second = (rem % 60L).to_int()
-  let z = days + 719468L
-  let era = (if z >= 0L { z } else { z - 146096L }) / 146097L
-  let doe = (z - era * 146097L).to_int()
-  let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
-  let y0 = yoe.to_int64() + era * 400L
-  let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
-  let mp = (5 * doy + 2) / 153
-  let d = doy - (153 * mp + 2) / 5 + 1
-  let m = if mp < 10 { mp + 3 } else { mp - 9 }
-  let y = if m <= 2 { y0 + 1L } else { y0 }
-  let ys = y.to_string().pad_start(4, '0')
-  let ms = m.to_string().pad_start(2, '0')
-  let ds = d.to_string().pad_start(2, '0')
-  let hs = hour.to_string().pad_start(2, '0')
-  let mins = minute.to_string().pad_start(2, '0')
-  let ss = second.to_string().pad_start(2, '0')
-  "\{ys}-\{ms}-\{ds}T\{hs}:\{mins}:\{ss}Z"
+  @moondate.Moment::of_epoch(total_secs).isoformat(fraction=0)
 }

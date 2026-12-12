@@ -83,7 +83,7 @@ pub fn normalize_country(raw : String) -> String {
   if trimmed.is_empty() {
     return ""
   }
-  let lower = trimmed.to_lower()
+  let lower = @moonucd.lower(trimmed)
   match lower {
     "magyarország" | "hungary" => "Hungary"
     "españa" | "espanya" | "spain" => "Spain"
@@ -146,308 +146,51 @@ pub fn normalize_country(raw : String) -> String {
 }
 
 ///|
-fn fold_non_latin_case(ch : Char) -> Char {
-  let cp = ch.to_int()
-  // Cyrillic uppercase А..Я (U+0410..U+042F -> +0x20), Ѐ..Џ (U+0400..U+040F -> +0x50)
-  if cp >= 0x0410 && cp <= 0x042F {
-    (cp + 0x20).unsafe_to_char()
-  } else if cp >= 0x0400 && cp <= 0x040F {
-    (cp + 0x50).unsafe_to_char()
-  } else if cp >= 0x0391 && cp <= 0x03AB && cp != 0x03A2 {
-    // Greek uppercase Α..Ϋ -> α..ϋ
-    (cp + 0x20).unsafe_to_char()
-  } else {
-    match ch {
-      'Ά' => 'ά'
-      'Έ' => 'έ'
-      'Ή' => 'ή'
-      'Ί' => 'ί'
-      'Ό' => 'ό'
-      'Ύ' => 'ύ'
-      'Ώ' => 'ώ'
-      'ς' => 'σ'
-      _ => ch
-    }
+fn fold_non_decomposing_latin(ch : Char) -> String? {
+  match ch {
+    'æ' => Some("ae")
+    'œ' => Some("oe")
+    'ø' => Some("o")
+    'ł' => Some("l")
+    'đ' | 'ð' => Some("d")
+    'þ' => Some("th")
+    'ı' => Some("i")
+    _ => None
   }
 }
 
 ///|
-fn is_combining_mark(cp : Int32) -> Bool {
-  (cp >= 0x0300 && cp <= 0x036F) ||
-  (cp >= 0x1AB0 && cp <= 0x1AFF) ||
-  (cp >= 0x1DC0 && cp <= 0x1DFF) ||
-  (cp >= 0x20D0 && cp <= 0x20FF) ||
-  (cp >= 0xFE20 && cp <= 0xFE2F)
-}
-
-///|
-/// Fold European Latin diacritics and ligatures (`ß -> ss`, `æ -> ae`, `œ -> oe`,
-/// Icelandic, Polish, Czech, Hungarian, Romanian, Turkish, Latvian, Vietnamese) to lowercase ASCII.
-/// Strips Unicode NFD combining marks, folds fullwidth ASCII, lowercases non-Latin scripts
-/// (Cyrillic/Greek/etc.), and ignores emojis/symbols so names match cleanly across sources.
+/// Fold Unicode text into a canonical lowercase, diacritic-stripped search/matching key
+/// using `moonbitstack/moonucd` (full Unicode 17 case folding + NFKD compatibility
+/// decomposition + general-category combining-mark stripping + `Alphabetic`/numeric check),
+/// plus a small table for non-decomposing Latin letters (`æ`, `œ`, `ø`, `ł`, `đ`, `ð`, `þ`, `ı`).
 pub fn normalize_name(raw : String) -> String {
   let sb = StringBuilder()
   let mut last_space = true
-  // Lowercase first so Cyrillic/Greek/Turkish scripts fold uniformly
-  let lowered = raw.to_lower()
-  for ch in lowered {
-    let raw_cp = ch.to_int()
-    if is_combining_mark(raw_cp) {
-      continue
+  // Full Unicode case-folding (handles ß -> ss, Cyrillic, Greek, Turkish, final sigma ς -> σ)
+  // followed by NFKD decomposition (handles accents, fullwidth ASCII, compatibility forms).
+  let decomposed = @ucd_norm.normalize(NFKD, @moonucd.fold(raw))
+  for c in decomposed {
+    match @moonucd.category(c) {
+      Mn | Mc | Me => continue
+      _ => ()
     }
-    // Fold fullwidth ASCII forms (U+FF01..U+FF5E -> U+0021..U+007E)
-    let c = if raw_cp >= 0xFF01 && raw_cp <= 0xFF5E {
-      (raw_cp - 0xFEE0).unsafe_to_char().to_ascii_lowercase()
-    } else {
-      ch
-    }
-    if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') {
-      sb.write_char(c)
-      last_space = false
-    } else if c >= 'A' && c <= 'Z' {
-      sb.write_char(c.to_ascii_lowercase())
-      last_space = false
-    } else {
-      match fold_latin_str(c) {
-        Some(s) => {
-          sb.write_string(s)
-          last_space = false
-        }
-        None => {
-          let cp = c.to_int()
-          let is_non_latin_word = cp >= 0x00C0 &&
-            !c.is_whitespace() &&
-            !c.is_control() &&
-            !(cp >= 0x2000 && cp <= 0x2BFF) && // punctuation, arrows, math, dingbats, symbols
-            !(cp >= 0x3000 && cp <= 0x303F) && // CJK punctuation
-            !(cp >= 0xFE00 && cp <= 0xFE0F) && // variation selectors
-            !(cp >= 0xFF00 && cp <= 0xFF0F) &&
-            cp < 0x1F000 // emojis & supplemental symbols
-          if is_non_latin_word {
-            sb.write_char(fold_non_latin_case(c))
-            last_space = false
-          } else if !last_space {
-            sb.write_char(' ')
-            last_space = true
-          }
-        }
+    match fold_non_decomposing_latin(c) {
+      Some(s) => {
+        sb.write_string(s)
+        last_space = false
       }
+      None =>
+        if @moonucd.has(c, Alphabetic) || c.is_numeric() {
+          sb.write_char(c)
+          last_space = false
+        } else if !last_space {
+          sb.write_char(' ')
+          last_space = true
+        }
     }
   }
   sb.to_string().trim().to_owned()
-}
-
-///|
-fn fold_latin_str(ch : Char) -> String? {
-  match ch {
-    'ß' | 'ẞ' => Some("ss")
-    'æ' | 'Æ' => Some("ae")
-    'œ' | 'Œ' => Some("oe")
-    'á'
-    | 'à'
-    | 'â'
-    | 'ä'
-    | 'ã'
-    | 'å'
-    | 'ā'
-    | 'ă'
-    | 'ą'
-    | 'ạ'
-    | 'ả'
-    | 'ấ'
-    | 'ầ'
-    | 'ẩ'
-    | 'ẫ'
-    | 'ậ'
-    | 'ắ'
-    | 'ằ'
-    | 'ẳ'
-    | 'ẵ'
-    | 'ặ'
-    | 'Á'
-    | 'À'
-    | 'Â'
-    | 'Ä'
-    | 'Ã'
-    | 'Å'
-    | 'Ā'
-    | 'Ă'
-    | 'Ą'
-    | 'Ạ'
-    | 'Ả'
-    | 'Ấ'
-    | 'Ầ'
-    | 'Ẩ'
-    | 'Ẫ'
-    | 'Ậ'
-    | 'Ắ'
-    | 'Ằ'
-    | 'Ẳ'
-    | 'Ẵ'
-    | 'Ặ' => Some("a")
-    'é'
-    | 'è'
-    | 'ê'
-    | 'ë'
-    | 'ē'
-    | 'ĕ'
-    | 'ė'
-    | 'ę'
-    | 'ě'
-    | 'ẹ'
-    | 'ẻ'
-    | 'ẽ'
-    | 'ế'
-    | 'ề'
-    | 'ể'
-    | 'ễ'
-    | 'ệ'
-    | 'É'
-    | 'È'
-    | 'Ê'
-    | 'Ë'
-    | 'Ē'
-    | 'Ĕ'
-    | 'Ė'
-    | 'Ę'
-    | 'Ě'
-    | 'Ẹ'
-    | 'Ẻ'
-    | 'Ẽ'
-    | 'Ế'
-    | 'Ề'
-    | 'Ể'
-    | 'Ễ'
-    | 'Ệ' => Some("e")
-    'í'
-    | 'ì'
-    | 'î'
-    | 'ï'
-    | 'ĩ'
-    | 'ī'
-    | 'ĭ'
-    | 'į'
-    | 'ı'
-    | 'İ'
-    | 'ỉ'
-    | 'ị'
-    | 'Í'
-    | 'Ì'
-    | 'Î'
-    | 'Ï'
-    | 'Ĩ'
-    | 'Ī'
-    | 'Ĭ'
-    | 'Į'
-    | 'Ỉ'
-    | 'Ị' => Some("i")
-    'ó'
-    | 'ò'
-    | 'ô'
-    | 'ö'
-    | 'ő'
-    | 'õ'
-    | 'ø'
-    | 'ō'
-    | 'ŏ'
-    | 'ơ'
-    | 'ọ'
-    | 'ỏ'
-    | 'ố'
-    | 'ồ'
-    | 'ổ'
-    | 'ỗ'
-    | 'ộ'
-    | 'ớ'
-    | 'ờ'
-    | 'ở'
-    | 'ỡ'
-    | 'ợ'
-    | 'Ó'
-    | 'Ò'
-    | 'Ô'
-    | 'Ö'
-    | 'Ő'
-    | 'Õ'
-    | 'Ø'
-    | 'Ō'
-    | 'Ŏ'
-    | 'Ơ'
-    | 'Ọ'
-    | 'Ỏ'
-    | 'Ố'
-    | 'Ồ'
-    | 'Ổ'
-    | 'Ỗ'
-    | 'Ộ'
-    | 'Ớ'
-    | 'Ờ'
-    | 'Ở'
-    | 'Ỡ'
-    | 'Ợ' => Some("o")
-    'ú'
-    | 'ù'
-    | 'û'
-    | 'ü'
-    | 'ű'
-    | 'ũ'
-    | 'ū'
-    | 'ŭ'
-    | 'ů'
-    | 'ų'
-    | 'ư'
-    | 'ụ'
-    | 'ủ'
-    | 'ứ'
-    | 'ừ'
-    | 'ử'
-    | 'ữ'
-    | 'ự'
-    | 'Ú'
-    | 'Ù'
-    | 'Û'
-    | 'Ü'
-    | 'Ű'
-    | 'Ũ'
-    | 'Ū'
-    | 'Ŭ'
-    | 'Ů'
-    | 'Ų'
-    | 'Ư'
-    | 'Ụ'
-    | 'Ủ'
-    | 'Ứ'
-    | 'Ừ'
-    | 'Ử'
-    | 'Ữ'
-    | 'Ự' => Some("u")
-    'ý'
-    | 'ÿ'
-    | 'ỳ'
-    | 'ỵ'
-    | 'ỷ'
-    | 'ỹ'
-    | 'Ý'
-    | 'Ÿ'
-    | 'Ỳ'
-    | 'Ỵ'
-    | 'Ỷ'
-    | 'Ỹ' => Some("y")
-    'ñ' | 'ń' | 'ň' | 'ņ' | 'Ñ' | 'Ń' | 'Ň' | 'Ņ' => Some("n")
-    'ç' | 'ć' | 'č' | 'ĉ' | 'ċ' | 'Ç' | 'Ć' | 'Č' | 'Ĉ' | 'Ċ' =>
-      Some("c")
-    'š' | 'ś' | 'ş' | 'ș' | 'ŝ' | 'Š' | 'Ś' | 'Ş' | 'Ș' | 'Ŝ' =>
-      Some("s")
-    'ž' | 'ź' | 'ż' | 'Ž' | 'Ź' | 'Ż' => Some("z")
-    'ł' | 'ļ' | 'ĺ' | 'ľ' | 'Ł' | 'Ļ' | 'Ĺ' | 'Ľ' => Some("l")
-    'ř' | 'ŕ' | 'ŗ' | 'Ř' | 'Ŕ' | 'Ŗ' => Some("r")
-    'đ' | 'ď' | 'ð' | 'Đ' | 'Ď' | 'Ð' => Some("d")
-    'þ' | 'Þ' => Some("th")
-    'ť' | 'ţ' | 'ț' | 'Ť' | 'Ţ' | 'Ț' => Some("t")
-    'ğ' | 'ģ' | 'ĝ' | 'ġ' | 'Ğ' | 'Ģ' | 'Ĝ' | 'Ġ' => Some("g")
-    'ķ' | 'Ķ' => Some("k")
-    _ => None
-  }
 }
 
 ///|

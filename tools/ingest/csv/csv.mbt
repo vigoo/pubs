@@ -1,92 +1,22 @@
 ///|
-/// Parse RFC 4180 CSV content into rows of string fields.
-/// Strips an optional leading UTF-8 BOM and scans UTF-16 code units directly
-/// without allocating a full-file `Array[Char]`.
+/// Parse RFC 4180 CSV content into rows of string fields via `moonbitstack/mooncsv`.
+/// Strips an optional leading UTF-8 BOM and permits ragged rows (`flexible_arity: true`).
 pub fn parse_rows(input : String) -> Array[Array[String]] {
-  let clean : StringView = if input.has_prefix("\u{FEFF}") {
-    input.strip_prefix("\u{FEFF}").unwrap()
-  } else {
-    input[:]
+  let clean : StringView = match input.strip_prefix("\u{FEFF}") {
+    Some(rest) => rest
+    None => input[:]
   }
-  let len = clean.length()
-  let rows : Array[Array[String]] = []
-  let mut row : Array[String] = []
-  let field = StringBuilder()
-  let mut in_quotes = false
-  let mut field_started = false
-  let mut was_quoted = false
-  let mut i = 0
-  while i < len {
-    let cu = clean[i]
-    if in_quotes {
-      if cu == '"' {
-        if i + 1 < len && clean[i + 1] == '"' {
-          field.write_char('"')
-          i += 2
-          continue
-        } else {
-          in_quotes = false
-          i += 1
-          continue
-        }
-      } else {
-        // Copy a run of non-quote code units in bulk via StringView slice
-        let run_start = i
-        while i < len && clean[i] != '"' {
-          i += 1
-        }
-        if clean.get_view(start=run_start, end=i) is Some(seg) {
-          field.write_stringview(seg)
-        }
-        continue
-      }
-    } else if !field_started && cu == '"' {
-      in_quotes = true
-      field_started = true
-      was_quoted = true
-      i += 1
-      continue
-    } else if cu == ',' {
-      row.push(field.to_string())
-      field.reset()
-      field_started = false
-      was_quoted = false
-      i += 1
-      continue
-    } else if cu == '\r' || cu == '\n' {
-      if cu == '\r' && i + 1 < len && clean[i + 1] == '\n' {
-        i += 2
-      } else {
-        i += 1
-      }
-      row.push(field.to_string())
-      field.reset()
-      if !(row.length() == 1 && row[0].is_empty() && !was_quoted) {
-        rows.push(row)
-      }
-      field_started = false
-      was_quoted = false
-      row = []
-      continue
-    } else {
-      let run_start = i
-      while i < len && clean[i] != ',' && clean[i] != '\r' && clean[i] != '\n' {
-        i += 1
-      }
-      if clean.get_view(start=run_start, end=i) is Some(seg) {
-        field.write_stringview(seg)
-      }
-      field_started = true
-      continue
-    }
+  let dialect : @mooncsv.Dialect = {
+    ..@mooncsv.Dialect::csv(),
+    has_header: false,
+    flexible_arity: true,
+    max_field_bytes: 1_048_576,
+    max_record_bytes: 4_194_304,
   }
-  if field_started || row.length() > 0 {
-    row.push(field.to_string())
-    if !(row.length() == 1 && row[0].is_empty() && !was_quoted) {
-      rows.push(row)
-    }
+  let (_, records) = @mooncsv.parse_string(clean, dialect~) catch {
+    _ => return []
   }
-  rows
+  records.map(rec => rec.fields().to_owned())
 }
 
 ///|

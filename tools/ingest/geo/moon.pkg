@@ -1,5 +1,7 @@
 import {
   "moonbitlang/core/math",
   "moonbitlang/core/string",
+  "moonbitstack/moonucd",
+  "moonbitstack/moonucd/normalize" @ucd_norm,
   "vigoo/pubs_ingest/model",
 }
