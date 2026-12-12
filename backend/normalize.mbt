@@ -1,19 +1,19 @@
 ///|
 /// Validate finite WGS84 coordinates.
 pub fn is_valid_coords(lat : Double, lng : Double) -> Bool {
-  @core.is_valid_coords(lat, lng)
+  @domain.is_valid_coords(lat, lng)
 }
 
 ///|
 /// Strictly allowlist `http://` and `https://` URLs with non-empty host.
 pub fn safe_http_url(raw : String) -> String? {
-  @core.safe_http_url(raw)
+  @domain.safe_http_url(raw)
 }
 
 ///|
 /// Lowercase URL-safe slug key used to deterministically identify CountryAgent / TownAgent / manual PubAgent.
 pub fn slug_key(raw : String) -> String {
-  @core.slug_key(raw)
+  @domain.slug_key(raw)
 }
 
 ///|
@@ -95,7 +95,7 @@ pub fn identity_keys_for_place(p : Place) -> Array[String] {
   }
   let name_slug = slug_key(p.name)
   let city_slug = slug_key(p.city.unwrap_or(""))
-  let country_slug = slug_key(@core.normalize_country(p.country.unwrap_or("")))
+  let country_slug = slug_key(@domain.normalize_country(p.country.unwrap_or("")))
   if !name_slug.is_empty() && (!city_slug.is_empty() || !country_slug.is_empty()) {
     let nk = "name:\{name_slug}|\{city_slug}|\{country_slug}"
     if !keys.contains(nk) {
@@ -111,7 +111,7 @@ pub fn identity_keys_for_place(p : Place) -> Array[String] {
 pub fn sanitize_place(raw : Place) -> Result[Place, ApiError] {
   let id = raw.id.trim().to_owned()
   let name = raw.name.trim().to_owned()
-  if !@core.is_safe_place_id(id) {
+  if !@domain.is_safe_place_id(id) {
     return Err(
       Validation(
         "Venue id must be non-empty and contain no whitespace, control chars, '/', '?', '#', or '%'",
@@ -148,36 +148,20 @@ pub fn sanitize_place(raw : Place) -> Result[Place, ApiError] {
       }
     None => None
   }
-  let truncate_str = fn(s : String, max_len : Int) -> String {
-    if s.length() <= max_len {
-      s
-    } else {
-      let sb = StringBuilder()
-      let mut n = 0
-      for ch in s {
-        if n >= max_len {
-          break
-        }
-        sb.write_char(ch)
-        n += 1
-      }
-      sb.to_string()
-    }
-  }
   let clean_opt_bounded = fn(s : String?, max_len : Int) -> String? {
     match clean_opt_str(s) {
-      Some(v) => Some(truncate_str(v, max_len))
+      Some(v) => Some(@domain.truncate_chars(v, max_len))
       None => None
     }
   }
   let clean_rating = fn(v : Double?) -> Double? {
-    match @core.finite_double_opt(v) {
+    match @domain.finite_double_opt(v) {
       Some(r) if r > 0.0 && r <= 5.0 => Some(r)
       _ => None
     }
   }
   let clean_abv = fn(v : Double?) -> Double? {
-    match @core.finite_double_opt(v) {
+    match @domain.finite_double_opt(v) {
       Some(a) if a >= 0.0 && a <= 100.0 => Some(a)
       _ => None
     }
@@ -211,14 +195,14 @@ pub fn sanitize_place(raw : Place) -> Result[Place, ApiError] {
       break
     }
     clean_beers.push({
-      checkin_id: truncate_str(b.checkin_id.trim().to_owned(), 128),
-      beer_name: truncate_str(b.beer_name.trim().to_owned(), 256),
-      brewery_name: truncate_str(b.brewery_name.trim().to_owned(), 256),
-      beer_type: truncate_str(b.beer_type.trim().to_owned(), 160),
+      checkin_id: @domain.truncate_chars(b.checkin_id.trim().to_owned(), 128),
+      beer_name: @domain.truncate_chars(b.beer_name.trim().to_owned(), 256),
+      brewery_name: @domain.truncate_chars(b.brewery_name.trim().to_owned(), 256),
+      beer_type: @domain.truncate_chars(b.beer_type.trim().to_owned(), 160),
       abv: clean_abv(b.abv),
       rating: clean_rating(b.rating),
       serving_type: clean_opt_bounded(b.serving_type, 80),
-      created_at: truncate_str(b.created_at.trim().to_owned(), 64),
+      created_at: @domain.truncate_chars(b.created_at.trim().to_owned(), 64),
       photo_url: clean_opt_url(b.photo_url),
       checkin_url: clean_opt_url(b.checkin_url),
     })
@@ -230,16 +214,16 @@ pub fn sanitize_place(raw : Place) -> Result[Place, ApiError] {
     }
     clean_mentions.push({
       ..m,
-      id: truncate_str(m.id.trim().to_owned(), 128),
-      name: truncate_str(m.name.trim().to_owned(), 256),
-      city: truncate_str(m.city.trim().to_owned(), 150),
-      country: truncate_str(m.country.trim().to_owned(), 150),
-      story_slug: truncate_str(m.story_slug.trim().to_owned(), 200),
-      story_title: truncate_str(m.story_title.trim().to_owned(), 300),
+      id: @domain.truncate_chars(m.id.trim().to_owned(), 128),
+      name: @domain.truncate_chars(m.name.trim().to_owned(), 256),
+      city: @domain.truncate_chars(m.city.trim().to_owned(), 150),
+      country: @domain.truncate_chars(m.country.trim().to_owned(), 150),
+      story_slug: @domain.truncate_chars(m.story_slug.trim().to_owned(), 200),
+      story_title: @domain.truncate_chars(m.story_title.trim().to_owned(), 300),
       story_url: safe_http_url(m.story_url).unwrap_or(""),
-      published: truncate_str(m.published.trim().to_owned(), 64),
+      published: @domain.truncate_chars(m.published.trim().to_owned(), 64),
       website: clean_opt_url(m.website),
-      excerpt: truncate_str(m.excerpt.trim().to_owned(), 4000),
+      excerpt: @domain.truncate_chars(m.excerpt.trim().to_owned(), 4000),
     })
   }
   let clean_bs = match clean_opt_bounded(raw.business_status, 64) {
@@ -247,7 +231,7 @@ pub fn sanitize_place(raw : Place) -> Result[Place, ApiError] {
     None => None
   }
   let clean_gp_id = match clean_opt_str(raw.google_place_id) {
-    Some(gid) if @core.is_safe_google_place_id(gid) => Some(gid)
+    Some(gid) if @domain.is_safe_google_place_id(gid) => Some(gid)
     _ => None
   }
   Ok({
@@ -261,14 +245,14 @@ pub fn sanitize_place(raw : Place) -> Result[Place, ApiError] {
     location: clean_location,
     google_place_id: clean_gp_id,
     google_primary_type: clean_opt_bounded(raw.google_primary_type, 100),
-    google_types: @core.normalize_google_types(raw.google_types),
+    google_types: @domain.normalize_google_types(raw.google_types),
     website: clean_opt_url(raw.website),
     google_maps_uri: clean_opt_url(raw.google_maps_uri),
     business_status: clean_bs,
     visit_count: if raw.visit_count < 0 { 0 } else { raw.visit_count },
     first_seen: clean_opt_bounded(raw.first_seen, 64),
     last_seen: clean_opt_bounded(raw.last_seen, 64),
-    total_duration_minutes: @core.nonneg_finite_double(
+    total_duration_minutes: @domain.nonneg_finite_double(
       raw.total_duration_minutes,
     ),
     untappd_checkin_count: if raw.untappd_checkin_count < 0 {
@@ -285,7 +269,7 @@ pub fn sanitize_place(raw : Place) -> Result[Place, ApiError] {
     photos: clean_photos,
     untappd_beers: clean_beers,
     exposure_mentions: clean_mentions,
-    flags: @core.normalize_flags(raw.flags),
+    flags: @domain.normalize_flags(raw.flags),
     notes: clean_opt_bounded(raw.notes, 10000),
   })
 }
@@ -293,7 +277,7 @@ pub fn sanitize_place(raw : Place) -> Result[Place, ApiError] {
 ///|
 /// Current UTC wall-clock timestamp formatted as `YYYY-MM-DDTHH:MM:SSZ` using WASI system clock.
 pub fn now_utc_iso() -> String {
-  @core.format_utc_iso_from_epoch_secs(@systemClock.now().seconds)
+  @domain.format_utc_iso_from_epoch_secs(@systemClock.now().seconds)
 }
 
 ///|
@@ -358,7 +342,7 @@ pub fn apply_place_patch(
     None => None
   }
   let next_flags = match patch.flags {
-    Some(fl) => @core.normalize_flags(fl)
+    Some(fl) => @domain.normalize_flags(fl)
     None => p.flags
   }
   Ok({

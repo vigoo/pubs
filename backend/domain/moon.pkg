@@ -1,0 +1,5 @@
+import {
+  "moonbitstack/moondate" @moondate,
+  "moonbitstack/moonucd" @moonucd,
+  "moonbitstack/moonucd/normalize" @ucd_norm,
+}

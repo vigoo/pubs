@@ -596,7 +596,7 @@ pub fn PubAgent::apply_pending_enrichment(
     match proposal.google_place_id {
       Some(gid) => {
         let t = gid.trim().to_owned()
-        if @core.is_safe_google_place_id(t) {
+        if @domain.is_safe_google_place_id(t) {
           Some(t)
         } else {
           patched.google_place_id
@@ -617,7 +617,7 @@ pub fn PubAgent::apply_pending_enrichment(
     Some(pt) if !pt.trim().is_empty() => Some(pt.trim().to_owned())
     _ => patched.google_primary_type
   }
-  let clean_types = @core.normalize_google_types(proposal.google_types)
+  let clean_types = @domain.normalize_google_types(proposal.google_types)
   let next_gp_types = if !clean_types.is_empty() {
     clean_types
   } else {

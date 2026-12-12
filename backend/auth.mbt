@@ -4,7 +4,7 @@ pub fn is_email_allowlisted(
   email : String,
   allowed_emails : Array[String],
 ) -> Bool {
-  @core.is_email_allowlisted(email, allowed_emails)
+  @domain.is_email_allowlisted(email, allowed_emails)
 }
 
 ///|

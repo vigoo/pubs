@@ -1,75 +1,31 @@
 ///|
-/// Validate finite WGS84 coordinates.
-pub fn is_valid_coords(lat : Double, lng : Double) -> Bool {
-  !lat.is_nan() &&
-  !lat.is_inf() &&
-  !lng.is_nan() &&
-  !lng.is_inf() &&
-  lat >= -90.0 &&
-  lat <= 90.0 &&
-  lng >= -180.0 &&
-  lng <= 180.0
+/// Pure Unicode/ASCII text normalization, slugging, truncation, and flag helpers.
+
+///|
+/// Truncate a string cleanly to at most `max_chars` Unicode scalar values (without trimming).
+pub fn truncate_chars(s : String, max_chars : Int) -> String {
+  if max_chars <= 0 {
+    return ""
+  }
+  if s.length() <= max_chars {
+    return s
+  }
+  let sb = StringBuilder()
+  let mut n = 0
+  for ch in s {
+    if n >= max_chars {
+      break
+    }
+    sb.write_char(ch)
+    n += 1
+  }
+  sb.to_string()
 }
 
 ///|
-/// Strictly allowlist `http://` and `https://` URLs with a valid non-empty host
-/// and no whitespace, control chars, backslashes, or HTML-breaking quotes/angles.
-pub fn safe_http_url(raw : String) -> String? {
-  let trimmed = raw.trim().to_owned()
-  if trimmed.is_empty() {
-    return None
-  }
-  for ch in trimmed {
-    if ch.is_control() ||
-      ch.is_whitespace() ||
-      ch == '\\' ||
-      ch == '<' ||
-      ch == '>' ||
-      ch == '"' ||
-      ch == '\'' ||
-      ch == '`' {
-      return None
-    }
-  }
-  let lower = trimmed.to_lower()
-  let rest : StringView = if lower.has_prefix("https://") {
-    lower.strip_prefix("https://").unwrap()
-  } else if lower.has_prefix("http://") {
-    lower.strip_prefix("http://").unwrap()
-  } else {
-    return None
-  }
-  if rest.is_empty() {
-    return None
-  }
-  // Extract authority (everything before first '/', '?', '#')
-  let auth_sb = StringBuilder()
-  for ch in rest {
-    if ch == '/' || ch == '?' || ch == '#' {
-      break
-    }
-    auth_sb.write_char(ch)
-  }
-  let authority = auth_sb.to_string()
-  if authority.is_empty() {
-    return None
-  }
-  // Disallow userinfo '@' (phishing/credential URLs) and empty host before ':port'
-  if authority.contains("@") {
-    return None
-  }
-  let host_sb = StringBuilder()
-  for ch in authority {
-    if ch == ':' {
-      break
-    }
-    host_sb.write_char(ch)
-  }
-  let host = host_sb.to_string()
-  if host.is_empty() || host == "." || host == ".." {
-    return None
-  }
-  Some(trimmed)
+/// Trim leading/trailing whitespace and truncate cleanly to at most `max_chars` Unicode characters.
+pub fn trim_truncate(s : String, max_chars : Int) -> String {
+  truncate_chars(s.trim().to_owned(), max_chars)
 }
 
 ///|
@@ -171,119 +127,6 @@ pub fn slug_key(raw : String) -> String {
 }
 
 ///|
-/// Check whether an email matches any entry in the configured allowlist (case-insensitive).
-/// Supports comma- or semicolon-separated entries inside a single allowlist string
-/// (e.g. `PUBS_EDITOR_EMAIL="alice@example.com,bob@example.com"`).
-pub fn is_email_allowlisted(
-  email : String,
-  allowed_emails : Array[String],
-) -> Bool {
-  let target = email.trim().to_owned().to_lower()
-  if target.is_empty() {
-    return false
-  }
-  for entry in allowed_emails {
-    for part in entry.split(",") {
-      for sub in part.split(";") {
-        if sub.trim().to_owned().to_lower() == target {
-          return true
-        }
-      }
-    }
-  }
-  false
-}
-
-///|
-/// Validate that a venue ID is non-empty and safe for URL path segments
-/// (no '.', '..', whitespace, control chars, '/', '\\', '?', '#', or '%').
-pub fn is_safe_place_id(id : String) -> Bool {
-  if id.is_empty() || id == "." || id == ".." {
-    return false
-  }
-  for ch in id {
-    if ch.is_control() ||
-      ch.is_whitespace() ||
-      ch == '/' ||
-      ch == '\\' ||
-      ch == '?' ||
-      ch == '#' ||
-      ch == '%' {
-      return false
-    }
-  }
-  true
-}
-
-///|
-/// Strict validator for a raw Google Place ID (e.g. `ChIJ...`).
-/// Rejects empty, `.`, `..`, `google:` double-prefix, length > 256, and any char
-/// outside `[A-Za-z0-9_=-]`.
-pub fn is_safe_google_place_id(id : String) -> Bool {
-  if id.is_empty() ||
-    id == "." ||
-    id == ".." ||
-    id.has_prefix("google:") ||
-    id.length() > 256 {
-    return false
-  }
-  for ch in id {
-    let ok = (ch >= 'a' && ch <= 'z') ||
-      (ch >= 'A' && ch <= 'Z') ||
-      (ch >= '0' && ch <= '9') ||
-      ch == '_' ||
-      ch == '-' ||
-      ch == '='
-    if !ok {
-      return false
-    }
-  }
-  true
-}
-
-///|
-/// Normalize Google Places `types` array (trim, drop control chars/empties,
-/// deduplicate, and cap to 32 entries).
-pub fn normalize_google_types(types : Array[String]) -> Array[String] {
-  let out : Array[String] = []
-  for raw in types {
-    if out.length() >= 32 {
-      break
-    }
-    let t = raw.trim().to_owned()
-    if t.is_empty() {
-      continue
-    }
-    let mut bad = false
-    for ch in t {
-      if ch.is_control() {
-        bad = true
-        break
-      }
-    }
-    if !bad && !out.contains(t) {
-      out.push(t)
-    }
-  }
-  out
-}
-
-///|
-/// Return `Some(v)` only if `v` is finite (not NaN/Inf), else `None`.
-pub fn finite_double_opt(v : Double?) -> Double? {
-  match v {
-    Some(x) if !x.is_nan() && !x.is_inf() => Some(x)
-    _ => None
-  }
-}
-
-///|
-/// Return `v` if finite and >= 0.0, else `0.0`.
-pub fn nonneg_finite_double(v : Double) -> Double {
-  if v.is_nan() || v.is_inf() || v < 0.0 { 0.0 } else { v }
-}
-
-///|
 /// Normalize a list of flag strings in O(N) time (trim, drop empties/oversized,
 /// deduplicate preserving order, and cap to 64 flags).
 pub fn normalize_flags(flags : Array[String]) -> Array[String] {
@@ -346,11 +189,4 @@ pub fn normalize_country(raw : String) -> String {
     "nihon" | "japan" => "Japan"
     _ => trimmed
   }
-}
-
-///|
-/// Format Unix epoch seconds into UTC ISO-8601 (`YYYY-MM-DDTHH:MM:SSZ`)
-/// using `moonbitstack/moondate`.
-pub fn format_utc_iso_from_epoch_secs(total_secs : Int64) -> String {
-  @moondate.Moment::of_epoch(total_secs).isoformat(fraction=0)
 }

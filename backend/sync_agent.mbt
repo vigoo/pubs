@@ -22,31 +22,16 @@ const DEFAULT_SYNC_INTERVAL_SECS : Int64 = 21_600L // 6 hours
 const MAX_BACKOFF_SECS : Int64 = 86_400L // 24 hours
 
 ///|
-/// Mask query parameters (e.g. `?key=...`) from an Untappd RSS URL before returning in status DTOs.
-pub fn mask_rss_url(url : String) -> String {
-  let chars = url.to_array()
-  let sb = StringBuilder()
-  for ch in chars {
-    if ch == '?' {
-      sb.write_string("?key=***")
-      return sb.to_string()
-    }
-    sb.write_char(ch)
-  }
-  sb.to_string()
-}
-
-///|
 /// Fetch and parse an official Untappd personal RSS feed (`https://untappd.com/rss/...`).
 pub async fn fetch_and_parse_untappd_rss(
   rss_url : String,
-) -> Result[Array[@core.ParsedUntappdVenue], ApiError] {
-  let (authority, path) = match @core.parse_untappd_rss_url(rss_url) {
+) -> Result[Array[@untappd.ParsedUntappdVenue], ApiError] {
+  let (authority, path) = match @untappd.parse_untappd_rss_url(rss_url) {
     Ok(pair) => pair
     Err(e) => return Err(Validation(e))
   }
   let (status, body) = match
-    http_get_text(
+    @transport.http_get_text(
       true,
       authority,
       path,
@@ -59,7 +44,7 @@ pub async fn fetch_and_parse_untappd_rss(
   if status < 200 || status >= 300 {
     return Err(Upstream("Untappd RSS returned HTTP \{status}"))
   }
-  match @core.parse_untappd_rss(body) {
+  match @untappd.parse_untappd_rss(body) {
     Ok(venues) => Ok(venues)
     Err(e) => Err(Upstream("Failed to parse Untappd RSS XML: \{e}"))
   }
@@ -71,7 +56,7 @@ pub async fn fetch_and_parse_untappd_rss(
 /// city/country are absent in RSS) so new check-ins merge cleanly into existing
 /// `google:...` / `manual:...` entities instead of creating duplicates.
 pub fn untappd_venues_to_places(
-  venues : Array[@core.ParsedUntappdVenue],
+  venues : Array[@untappd.ParsedUntappdVenue],
   existing_places : Map[String, Place],
 ) -> Array[Place] {
   // Build lookup indexes of active venues (primary) and Ignored venues (secondary,
@@ -89,7 +74,7 @@ pub fn untappd_venues_to_places(
       continue
     }
     let cs = slug_key(p.city.unwrap_or(""))
-    let cos = slug_key(@core.normalize_country(p.country.unwrap_or("")))
+    let cos = slug_key(@domain.normalize_country(p.country.unwrap_or("")))
     if is_active_place(p) {
       if !cs.is_empty() || !cos.is_empty() {
         let fk = "\{ns}|\{cs}|\{cos}"
@@ -121,7 +106,7 @@ pub fn untappd_venues_to_places(
   for v in venues {
     let ns = slug_key(v.name)
     let cs = slug_key(v.city.unwrap_or(""))
-    let cos = slug_key(@core.normalize_country(v.country.unwrap_or("")))
+    let cos = slug_key(@domain.normalize_country(v.country.unwrap_or("")))
     let resolved_id = if !cs.is_empty() || !cos.is_empty() {
       let fk = "\{ns}|\{cs}|\{cos}"
       match by_full_key.get(fk) {
@@ -339,7 +324,7 @@ fn SyncAgent::new() -> SyncAgent {
 fn SyncAgent::to_status(self : Self) -> SyncStatus {
   {
     rss_configured: self.rss_url is Some(_),
-    rss_url_masked: self.rss_url.map(mask_rss_url),
+    rss_url_masked: self.rss_url.map(@untappd.mask_rss_url),
     enabled: self.enabled,
     interval_secs: self.interval_secs.to_int(),
     generation: self.generation,
@@ -443,7 +428,7 @@ pub async fn SyncAgent::configure_schedule(
       if trimmed.is_empty() {
         None
       } else {
-        match @core.parse_untappd_rss_url(trimmed) {
+        match @untappd.parse_untappd_rss_url(trimmed) {
           Ok(_) => Some(trimmed)
           Err(e) => return Err(Validation(e))
         }

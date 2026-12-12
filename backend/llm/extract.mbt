@@ -1,23 +1,5 @@
 ///|
-/// Pure target-independent parsers for Google Places API (New) and LLM providers
-/// (Gemini with Google Search Grounding, OpenAI Responses/Chat, Anthropic Messages).
-
-///|
-#derive(Debug, Eq)
-pub(all) struct GooglePlaceCandidate {
-  google_place_id : String?
-  name : String?
-  city : String?
-  country : String?
-  address : String?
-  location_lat : Double?
-  location_lng : Double?
-  website : String?
-  google_maps_uri : String?
-  primary_type : String?
-  types : Array[String]
-  business_status : String?
-}
+/// Pure JSON extraction and provider response decoders for Gemini, OpenAI, and Anthropic.
 
 ///|
 #derive(Debug, Eq)
@@ -34,39 +16,6 @@ pub(all) struct ParsedEnrichment {
   lng : Double?
   summary : String
   sources : Array[String]
-}
-
-///|
-pub fn GooglePlaceCandidate::is_empty(self : GooglePlaceCandidate) -> Bool {
-  self.google_place_id is None &&
-  self.name is None &&
-  self.city is None &&
-  self.country is None &&
-  self.address is None &&
-  self.location_lat is None &&
-  self.location_lng is None &&
-  self.website is None &&
-  self.google_maps_uri is None &&
-  self.primary_type is None &&
-  self.types.is_empty() &&
-  self.business_status is None
-}
-
-///|
-/// Normalize and strictly allowlist Google-style `business_status` values.
-pub fn normalize_business_status(raw : String) -> String? {
-  let norm = raw.trim()
-    .to_owned()
-    .to_upper()
-    .replace_all(old=" ", new="_")
-    .replace_all(old="-", new="_")
-  match norm {
-    "OPERATIONAL" | "OPEN" | "ACTIVE" => Some("OPERATIONAL")
-    "CLOSED_TEMPORARILY" | "TEMPORARILY_CLOSED" => Some("CLOSED_TEMPORARILY")
-    "CLOSED_PERMANENTLY" | "PERMANENTLY_CLOSED" | "CLOSED" =>
-      Some("CLOSED_PERMANENTLY")
-    _ => None
-  }
 }
 
 ///|
@@ -190,7 +139,7 @@ fn json_obj_str(obj : Map[String, Json], key : String) -> String? {
 ///|
 fn json_obj_num(obj : Map[String, Json], key : String) -> Double? {
   match obj.get(key) {
-    Some(Number(n, ..)) => finite_double_opt(Some(n))
+    Some(Number(n, ..)) => @domain.finite_double_opt(Some(n))
     _ => None
   }
 }
@@ -231,21 +180,22 @@ pub fn parse_llm_enrichment_json(
     _ => return Err("Expected top-level JSON object from LLM")
   }
   let website = match json_obj_str(obj, "website") {
-    Some(w) => safe_http_url(w)
+    Some(w) => @domain.safe_http_url(w)
     None => None
   }
   let (lat, lng) = match (json_obj_num(obj, "lat"), json_obj_num(obj, "lng")) {
-    (Some(la), Some(lo)) if is_valid_coords(la, lo) => (Some(la), Some(lo))
+    (Some(la), Some(lo)) if @domain.is_valid_coords(la, lo) =>
+      (Some(la), Some(lo))
     _ => (None, None)
   }
   let sources : Array[String] = []
   for u in extra_sources {
-    if safe_http_url(u) is Some(clean) && !sources.contains(clean) {
+    if @domain.safe_http_url(u) is Some(clean) && !sources.contains(clean) {
       sources.push(clean)
     }
   }
   for u in json_obj_str_array(obj, "sources") {
-    if safe_http_url(u) is Some(clean) && !sources.contains(clean) {
+    if @domain.safe_http_url(u) is Some(clean) && !sources.contains(clean) {
       sources.push(clean)
     }
   }
@@ -273,24 +223,15 @@ pub fn parse_llm_enrichment_json(
 }
 
 ///|
-fn non_empty_trimmed_opt(opt : String?) -> String? {
-  match opt {
-    Some(s) => {
-      let t = s.trim().to_owned()
-      if t.is_empty() { None } else { Some(t) }
-    }
-    None => None
-  }
-}
-
-///|
 /// Extract assistant text (skipping Gemini 2.5 `thought: true` parts) and sanitized
 /// grounding citations from an OpenAPI-decoded `@geminiModel.GenerateContentResponse`.
 pub fn extract_gemini_response(
   resp : @geminiModel.GenerateContentResponse,
 ) -> Result[(String, Array[String]), String] {
   if resp.error is Some(err_obj) {
-    return Err(non_empty_trimmed_opt(err_obj.message).unwrap_or("Gemini API error"))
+    return Err(
+      non_empty_trimmed_opt(err_obj.message).unwrap_or("Gemini API error"),
+    )
   }
   let candidates = resp.candidates.unwrap_or([])
   if candidates.is_empty() {
@@ -313,7 +254,7 @@ pub fn extract_gemini_response(
   if first.grounding_metadata is Some(gm) {
     for chunk in gm.grounding_chunks.unwrap_or([]) {
       if chunk.web is Some(web) && non_empty_trimmed_opt(web.uri) is Some(uri) {
-        if safe_http_url(uri) is Some(clean) && !citations.contains(clean) {
+        if @domain.safe_http_url(uri) is Some(clean) && !citations.contains(clean) {
           citations.push(clean)
         }
       }
@@ -333,7 +274,9 @@ pub fn extract_openai_response(
   resp : @openaiModel.ResponseObject,
 ) -> Result[(String, Array[String]), String] {
   if resp.error is Some(err_obj) {
-    return Err(non_empty_trimmed_opt(err_obj.message).unwrap_or("OpenAI API error"))
+    return Err(
+      non_empty_trimmed_opt(err_obj.message).unwrap_or("OpenAI API error"),
+    )
   }
   let citations : Array[String] = []
   let text_parts : Array[String] = []
@@ -352,7 +295,8 @@ pub fn extract_openai_response(
       }
       for ann in part.annotations.unwrap_or([]) {
         if non_empty_trimmed_opt(ann.url) is Some(u) {
-          if safe_http_url(u) is Some(clean) && !citations.contains(clean) {
+          if @domain.safe_http_url(u) is Some(clean) &&
+            !citations.contains(clean) {
             citations.push(clean)
           }
         }
@@ -393,7 +337,8 @@ pub fn extract_anthropic_response(
         }
         for cit in block.citations.unwrap_or([]) {
           if non_empty_trimmed_opt(cit.url) is Some(u) {
-            if safe_http_url(u) is Some(clean) && !citations.contains(clean) {
+            if @domain.safe_http_url(u) is Some(clean) &&
+              !citations.contains(clean) {
               citations.push(clean)
             }
           }
@@ -404,7 +349,8 @@ pub fn extract_anthropic_response(
         if block.content is Some(Array(results)) {
           for r in results {
             if r is Object(rm) && json_obj_str(rm, "url") is Some(u) {
-              if safe_http_url(u) is Some(clean) && !citations.contains(clean) {
+              if @domain.safe_http_url(u) is Some(clean) &&
+                !citations.contains(clean) {
                 citations.push(clean)
               }
             }
@@ -418,88 +364,4 @@ pub fn extract_anthropic_response(
     return Err("Anthropic response contained no text blocks")
   }
   Ok((text, citations))
-}
-
-///|
-/// Convert an OpenAPI-decoded `@gpModel.Place` into our normalized `GooglePlaceCandidate`,
-/// validating `google_place_id` (`is_safe_google_place_id`), normalizing `types`
-/// (`normalize_google_types`), sanitizing URLs/business_status, and resolving `city`
-/// by explicit component priority (`locality` > `postal_town` > `sublocality_level_1`
-/// > `administrative_area_level_2`) independent of array order.
-pub fn google_place_model_to_candidate(
-  p : @gpModel.Place,
-) -> GooglePlaceCandidate {
-  let name = match p.display_name {
-    Some(dn) => non_empty_trimmed_opt(dn.text)
-    None => None
-  }
-  let (lat, lng) = match p.location {
-    Some(loc) =>
-      match (loc.latitude, loc.longitude) {
-        (Some(la), Some(lo)) if is_valid_coords(la, lo) => (Some(la), Some(lo))
-        _ => (None, None)
-      }
-    None => (None, None)
-  }
-  let mut locality : String? = None
-  let mut postal_town : String? = None
-  let mut sublocality : String? = None
-  let mut admin2 : String? = None
-  let mut country : String? = None
-  for comp in p.address_components.unwrap_or([]) {
-    let ctypes = comp.types.unwrap_or([])
-    let long_text = non_empty_trimmed_opt(comp.long_text)
-    if locality is None && ctypes.contains("locality") {
-      locality = long_text
-    }
-    if postal_town is None && ctypes.contains("postal_town") {
-      postal_town = long_text
-    }
-    if sublocality is None && ctypes.contains("sublocality_level_1") {
-      sublocality = long_text
-    }
-    if admin2 is None && ctypes.contains("administrative_area_level_2") {
-      admin2 = long_text
-    }
-    if country is None && ctypes.contains("country") {
-      country = long_text
-    }
-  }
-  let city = match (locality, postal_town, sublocality, admin2) {
-    (Some(c), _, _, _) => Some(c)
-    (None, Some(c), _, _) => Some(c)
-    (None, None, Some(c), _) => Some(c)
-    (None, None, None, Some(c)) => Some(c)
-    (None, None, None, None) => None
-  }
-  let website = match non_empty_trimmed_opt(p.website_uri) {
-    Some(w) => safe_http_url(w)
-    None => None
-  }
-  let google_maps_uri = match non_empty_trimmed_opt(p.google_maps_uri) {
-    Some(u) => safe_http_url(u)
-    None => None
-  }
-  let business_status = match non_empty_trimmed_opt(p.business_status) {
-    Some(bs) => normalize_business_status(bs)
-    None => None
-  }
-  let clean_gp_id = match non_empty_trimmed_opt(p.id) {
-    Some(gid) if is_safe_google_place_id(gid) => Some(gid)
-    _ => None
-  }
-  {
-    google_place_id: clean_gp_id,
-    name,
-    city,
-    country,
-    address: non_empty_trimmed_opt(p.formatted_address),
-    location_lat: lat,
-    location_lng: lng,
-    website,
-    google_maps_uri,
-    primary_type: non_empty_trimmed_opt(p.primary_type),
-    types: normalize_google_types(p.types.unwrap_or([])),
-    business_status,
-  }
 }
