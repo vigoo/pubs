@@ -37,7 +37,7 @@ pub fn parse_llm_config(
   let provider = provider_raw.trim().to_owned().to_lower()
   let model_clean = model_raw.trim().to_owned()
   match provider {
-    "" | "gemini" => {
+    "gemini" => {
       let model = if model_clean.is_empty() {
         "gemini-2.5-flash"
       } else {
@@ -48,9 +48,9 @@ pub fn parse_llm_config(
       }
       Ok({ provider: Gemini, model })
     }
-    "openai" => {
+    "" | "openai" => {
       let model = if model_clean.is_empty() {
-        "gpt-4o-mini"
+        "gpt-6.1-terra"
       } else {
         model_clean
       }

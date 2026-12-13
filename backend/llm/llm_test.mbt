@@ -250,6 +250,13 @@ test "prompt builders escape XML breakout tags, encode Option fields as strings/
 test "parse_llm_config resolves provider defaults and rejects unsafe models/providers" {
   match @llm.parse_llm_config("", "") {
     Ok(cfg) => {
+      assert_eq(cfg.provider(), @llm.OpenAi)
+      assert_eq(cfg.model(), "gpt-6.1-terra")
+    }
+    Err(_) => fail("expected Ok")
+  }
+  match @llm.parse_llm_config("gemini", "") {
+    Ok(cfg) => {
       assert_eq(cfg.provider(), @llm.Gemini)
       assert_eq(cfg.model(), "gemini-2.5-flash")
     }

@@ -108,13 +108,13 @@ agents:
             - "{{ PUBS_EDITOR_EMAIL }}"
   EnricherAgent:
     config:
-      llm_provider: "gemini"
-      llm_model: "gemini-2.5-flash"
+      llm_provider: "openai"
+      llm_model: "gpt-6.1-terra"
 
 secretDefaults:
   local:
-    llmApiKey: ""
-    googlePlacesApiKey: ""
+    llmApiKey: "{{ OPENAI_API_KEY }}"
+    googlePlacesApiKey: "{{ GOOGLE_PLACES_API_KEY }}"
   railway:
     # Empty placeholders so initial deploys and upgrades never require secrets in shell env.
     # Provision real keys out-of-band via `golem --profile railway -E railway secret update <key> --value-stdin`.
