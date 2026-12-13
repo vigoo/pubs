@@ -138,8 +138,7 @@ httpApi:
           CatalogAgent:
             testSessionHeaderName: X-Test-Auth
     railway:
-      # Replace with your real Railway public domain before running `golem --profile railway -E railway deploy --yes`.
-      - domain: pubs.example.com
+      - domain: pubs.vigoo.dev
         scheme: https
         agents:
           WebAssetsAgent: {}
@@ -155,8 +154,7 @@ mcp:
         agents:
           CatalogAgent: {}
     railway:
-      # Replace with your real Railway MCP domain before running `golem --profile railway -E railway deploy --yes`.
-      - domain: mcp.pubs.example.com
+      - domain: mcp.pubs.vigoo.dev
         agents:
           CatalogAgent:
             securityScheme: google-oidc-mcp
