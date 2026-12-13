@@ -100,6 +100,14 @@ components:
         permissions: read-only
 
 agents:
+  AuthAgent:
+    presets:
+      app-env:local:
+        config:
+          public_origin: "http://pubs.localhost:9006/"
+      app-env:railway:
+        config:
+          public_origin: "https://pubs.vigoo.dev/"
   CatalogAgent:
     presets:
       app-env:local:

@@ -1,4 +1,13 @@
 ///|
+/// Typed configuration for `AuthAgent`, provisioned in `golem.yaml` per environment.
+/// Holds the absolute public origin URL (e.g. `"https://pubs.vigoo.dev/"`) used for
+/// post-OIDC login redirects (`UnstructuredText::url` requires an absolute URL).
+#derive.config
+pub(all) struct AuthConfig {
+  public_origin : String
+}
+
+///|
 /// Typed configuration for `CatalogAgent`, provisioned in `golem.yaml` per environment.
 /// Controls which authenticated Google OIDC email addresses are permitted to edit the catalog.
 #derive.config

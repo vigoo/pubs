@@ -4,23 +4,30 @@
 #derive.agent("ephemeral")
 #derive.mount("/auth")
 #derive.mount_auth(false)
-pub struct AuthAgent {}
+pub struct AuthAgent {
+  priv config : @config.Config[AuthConfig]
+}
 
 ///|
-fn AuthAgent::new() -> AuthAgent {
-  AuthAgent::{ }
+fn AuthAgent::new(config : @config.Config[AuthConfig]) -> AuthAgent {
+  AuthAgent::{ config, }
 }
 
 ///|
 /// Browser OIDC login entrypoint: triggers Golem's Google OAuth flow and
-/// 307-redirects straight back to `/` once the session cookie is set.
+/// 307-redirects straight back to the configured absolute `public_origin`
+/// once the session cookie is set.
 #derive.endpoint(get="/login")
 #derive.endpoint_auth(true)
 pub fn AuthAgent::login(
   self : Self,
   principal : @common.Principal,
 ) -> @schema.UnstructuredText[@schema.AnyLanguage] {
-  let _ = self
   let _ = principal
-  @schema.UnstructuredText::url("/")
+  let raw = self.config.value.public_origin.trim().to_owned()
+  let target = match safe_http_url(raw) {
+    Some(valid) => valid
+    None => "https://pubs.vigoo.dev/"
+  }
+  @schema.UnstructuredText::url(target)
 }
