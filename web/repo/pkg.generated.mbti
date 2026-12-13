@@ -46,4 +46,7 @@ pub(open) trait CatalogRepository {
   fn configure_sync_schedule(Self, @domain.SyncScheduleRequest, (Result[@domain.SyncStatus, @domain.RepoError]) -> Unit) -> Unit
   fn export_backup(Self, (Result[(@domain.BackupSnapshot, String), @domain.RepoError]) -> Unit) -> Unit
   fn restore_backup(Self, @domain.BackupSnapshot, @domain.RestoreMode, (Result[@domain.RestoreReport, @domain.RepoError]) -> Unit) -> Unit
+  fn list_users(Self, (Result[Array[@domain.UserListEntry], @domain.RepoError]) -> Unit) -> Unit
+  fn ban_user(Self, String, String?, (Result[@domain.UserListEntry, @domain.RepoError]) -> Unit) -> Unit
+  fn unban_user(Self, String, (Result[@domain.UserListEntry, @domain.RepoError]) -> Unit) -> Unit
 }

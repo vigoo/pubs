@@ -95,6 +95,21 @@ pub(open) trait CatalogRepository {
     @domain.RestoreMode,
     (Result[@domain.RestoreReport, @domain.RepoError]) -> Unit,
   ) -> Unit
+  fn list_users(
+    Self,
+    (Result[Array[@domain.UserListEntry], @domain.RepoError]) -> Unit,
+  ) -> Unit
+  fn ban_user(
+    Self,
+    String,
+    String?,
+    (Result[@domain.UserListEntry, @domain.RepoError]) -> Unit,
+  ) -> Unit
+  fn unban_user(
+    Self,
+    String,
+    (Result[@domain.UserListEntry, @domain.RepoError]) -> Unit,
+  ) -> Unit
 }
 
 ///|
@@ -284,6 +299,33 @@ pub impl CatalogRepository for InMemoryCatalogRepository with fn restore_backup(
   _backup : @domain.BackupSnapshot,
   _mode : @domain.RestoreMode,
   on_done : (Result[@domain.RestoreReport, @domain.RepoError]) -> Unit,
+) -> Unit {
+  on_done(Err(Unauthorized))
+}
+
+///|
+pub impl CatalogRepository for InMemoryCatalogRepository with fn list_users(
+  _self : InMemoryCatalogRepository,
+  on_done : (Result[Array[@domain.UserListEntry], @domain.RepoError]) -> Unit,
+) -> Unit {
+  on_done(Err(Unauthorized))
+}
+
+///|
+pub impl CatalogRepository for InMemoryCatalogRepository with fn ban_user(
+  _self : InMemoryCatalogRepository,
+  _email : String,
+  _reason : String?,
+  on_done : (Result[@domain.UserListEntry, @domain.RepoError]) -> Unit,
+) -> Unit {
+  on_done(Err(Unauthorized))
+}
+
+///|
+pub impl CatalogRepository for InMemoryCatalogRepository with fn unban_user(
+  _self : InMemoryCatalogRepository,
+  _email : String,
+  on_done : (Result[@domain.UserListEntry, @domain.RepoError]) -> Unit,
 ) -> Unit {
   on_done(Err(Unauthorized))
 }

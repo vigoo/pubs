@@ -290,12 +290,14 @@ test "format_coord formats coordinates to 6 decimals safely" {
 
 ///|
 test "strip_null_object_fields decodes Golem explicit-null JSON payloads for Place and SessionInfo" {
-  let sess_json = "{\"authenticated\":true,\"can_edit\":true,\"email\":\"editor@local.test\",\"name\":\"Local Editor\",\"picture\":null}"
+  let sess_json = "{\"authenticated\":true,\"can_edit\":true,\"banned\":false,\"ban_reason\":null,\"email\":\"editor@local.test\",\"name\":\"Local Editor\",\"picture\":null}"
   let sess : @domain.SessionInfo = @json.from_json(
     @domain.strip_null_object_fields(@json.parse(sess_json)),
   )
   assert_eq(sess.authenticated, true)
   assert_eq(sess.can_edit, true)
+  assert_eq(sess.banned, false)
+  assert_eq(sess.ban_reason, None)
   assert_eq(sess.picture, None)
   let place_json = "[{\"id\":\"p1\",\"status\":\"Inbox\",\"name\":\"Fans\",\"category\":\"RockClub\",\"relevance_score\":80,\"sources\":[\"Timeline\"],\"city\":\"Sofia\",\"country\":\"Bulgaria\",\"address\":null,\"location\":{\"lat\":42.69,\"lng\":23.32},\"google_place_id\":null,\"google_maps_uri\":null,\"google_primary_type\":null,\"google_types\":[],\"business_status\":null,\"website\":null,\"visit_count\":1,\"first_seen\":null,\"last_seen\":null,\"total_duration_minutes\":30.0,\"untappd_checkin_count\":0,\"untappd_unique_beers\":0,\"untappd_avg_rating\":null,\"untappd_beers\":[],\"exposure_mentions\":[],\"photos\":[],\"flags\":[],\"notes\":null,\"manually_edited\":false}]"
   let snap = @domain.decode_catalog_json(place_json)

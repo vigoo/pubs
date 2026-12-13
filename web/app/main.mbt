@@ -106,6 +106,13 @@ fn run_effects(
             kind=@cmd.after_render,
           ),
         )
+      DestroyMap =>
+        cmds.push(
+          @cmd.custom_cmd(
+            _ => @map_port.destroy_map(),
+            kind=@cmd.after_render,
+          ),
+        )
       SyncMap(geojson, sel_id) =>
         cmds.push(
           @cmd.custom_cmd(
@@ -212,21 +219,39 @@ fn run_effects(
             kind=@cmd.immediately,
           ),
         )
-      ProbeLocalLogin =>
+      CompletePkceCallback =>
         cmds.push(
           @cmd.custom_cmd(
             sched => {
-              @dom_port.probe_local_login(oidc_available => {
-                sched.add(emit(LocalLoginProbed(oidc_available)))
+              @dom_port.complete_pkce_callback((ok, err_msg) => {
+                sched.add(emit(PkceCallbackDone(ok, err_msg)))
               })
             },
             kind=@cmd.immediately,
           ),
         )
-      SetLocalTestAuth(enabled) =>
+      StartAuthLogin =>
         cmds.push(
           @cmd.custom_cmd(
-            _ => @dom_port.set_local_test_auth(enabled),
+            sched => {
+              @dom_port.start_auth_login((mode, err_msg) => {
+                sched.add(emit(AuthLoginResult(mode, err_msg)))
+              })
+            },
+            kind=@cmd.immediately,
+          ),
+        )
+      ClearAuthSession =>
+        cmds.push(
+          @cmd.custom_cmd(
+            _ => @dom_port.clear_auth_session(),
+            kind=@cmd.immediately,
+          ),
+        )
+      SetLocalTestAuthUser(email, name) =>
+        cmds.push(
+          @cmd.custom_cmd(
+            _ => @dom_port.set_local_test_auth_user(email, name),
             kind=@cmd.immediately,
           ),
         )
@@ -518,6 +543,48 @@ fn run_effects(
             kind=@cmd.immediately,
           ),
         )
+      LoadUsers(seq) =>
+        cmds.push(
+          @cmd.custom_cmd(
+            sched => {
+              repository.list_users(res => {
+                match res {
+                  Ok(users) => sched.add(emit(UsersLoaded(seq, users)))
+                  Err(err) => sched.add(emit(UsersLoadFailed(seq, err)))
+                }
+              })
+            },
+            kind=@cmd.immediately,
+          ),
+        )
+      BanUser(seq, email, reason) =>
+        cmds.push(
+          @cmd.custom_cmd(
+            sched => {
+              repository.ban_user(email, reason, res => {
+                match res {
+                  Ok(entry) => sched.add(emit(UserBanUpdated(seq, entry)))
+                  Err(err) => sched.add(emit(UserBanFailed(seq, err)))
+                }
+              })
+            },
+            kind=@cmd.immediately,
+          ),
+        )
+      UnbanUser(seq, email) =>
+        cmds.push(
+          @cmd.custom_cmd(
+            sched => {
+              repository.unban_user(email, res => {
+                match res {
+                  Ok(entry) => sched.add(emit(UserBanUpdated(seq, entry)))
+                  Err(err) => sched.add(emit(UserBanFailed(seq, err)))
+                }
+              })
+            },
+            kind=@cmd.immediately,
+          ),
+        )
     }
   }
   @cmd.batch(cmds)
@@ -552,18 +619,25 @@ fn app() -> @rabbita.Val[@html.Html] {
     },
   )
   state_val.view(st => {
-    @html.div(class="shell", [
-      @ui.view_sidebar(st, emit),
-      @ui.view_map_banner(st.map_error, emit),
-      @ui.view_pick_coord_banner(st.is_picking_coord(), emit),
-      if st.is_picking_coord() {
-        @html.nothing
-      } else {
-        @ui.view_toast(st.toast, emit)
-      },
-      @ui.view_detail_panel(st, emit),
-      @ui.view_active_modal(st, emit),
-    ])
+    if !st.session_checked || !st.session.authenticated || st.session.banned {
+      @html.div(class="shell", [
+        @ui.view_auth_gate(st, emit),
+        @ui.view_toast(st.toast, emit),
+      ])
+    } else {
+      @html.div(class="shell", [
+        @ui.view_sidebar(st, emit),
+        @ui.view_map_banner(st.map_error, emit),
+        @ui.view_pick_coord_banner(st.is_picking_coord(), emit),
+        if st.is_picking_coord() {
+          @html.nothing
+        } else {
+          @ui.view_toast(st.toast, emit)
+        },
+        @ui.view_detail_panel(st, emit),
+        @ui.view_active_modal(st, emit),
+      ])
+    }
   })
 }
 

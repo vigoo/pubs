@@ -105,9 +105,15 @@ agents:
       app-env:local:
         config:
           public_origin: "http://pubs.localhost:9006/"
+          auth_mode: "local_test"
+          pkce_authorize_url: ""
+          pkce_token_url: ""
       app-env:railway:
         config:
           public_origin: "https://pubs.vigoo.dev/"
+          auth_mode: "pkce"
+          pkce_authorize_url: "/.golem/oidc/01a26fca-3264-7343-b90a-2f7194a90423/authorize"
+          pkce_token_url: "/.golem/oidc/01a26fca-3264-7343-b90a-2f7194a90423/token"
   CatalogAgent:
     presets:
       app-env:local:

@@ -294,6 +294,30 @@ pub(all) struct TombstonesModalState {
 }
 
 ///|
+/// Admin known users & ban management modal state.
+#derive(Debug, Eq)
+pub(all) struct UsersModalState {
+  loading : Bool
+  users : Array[@domain.UserListEntry]
+  busy_email : String?
+  ban_email_input : String
+  ban_reason_input : String
+  error : String?
+}
+
+///|
+pub fn UsersModalState::initial() -> UsersModalState {
+  {
+    loading: true,
+    users: [],
+    busy_email: None,
+    ban_email_input: "",
+    ban_reason_input: "",
+    error: None,
+  }
+}
+
+///|
 /// Currently active top-level editor modal.
 #derive(Debug, Eq)
 pub(all) enum ActiveModal {
@@ -302,6 +326,7 @@ pub(all) enum ActiveModal {
   SyncModal(SyncModalState)
   TombstonesModal(TombstonesModalState)
   BackupModal(BackupModalState)
+  UsersModal(UsersModalState)
 }
 
 ///|
@@ -327,6 +352,7 @@ pub(all) enum Effect {
   LoadCatalog(Int32)
   LoadSession(Int32)
   InitMap(@domain.MapStyle)
+  DestroyMap
   SyncMap(String, String)
   SetMapSelected(String)
   SetMapMode(@domain.MapMode)
@@ -342,8 +368,10 @@ pub(all) enum Effect {
   RestorePlaceFocus(String)
   SetBodyDetailOpen(Bool)
   NavigateSameOrigin(String)
-  ProbeLocalLogin
-  SetLocalTestAuth(Bool)
+  CompletePkceCallback
+  StartAuthLogin
+  ClearAuthSession
+  SetLocalTestAuthUser(String, String)
   ReadCsvFile(Int32, String)
   ReadBackupJsonFile(Int32, Int32, String)
   DownloadJsonFile(String, String)
@@ -366,6 +394,9 @@ pub(all) enum Effect {
   ConfigureSyncSchedule(Int32, @domain.SyncScheduleRequest)
   ExportBackup(Int32)
   RestoreBackup(Int32, @domain.BackupSnapshot, @domain.RestoreMode)
+  LoadUsers(Int32)
+  BanUser(Int32, String, String?)
+  UnbanUser(Int32, String)
 }
 
 ///|
@@ -377,10 +408,12 @@ pub(all) enum Msg {
   RetryLoadCatalog
   SessionLoaded(Int32, @domain.SessionInfo)
   SessionLoadFailed(Int32, @domain.RepoError)
+  PkceCallbackDone(Bool, String)
   StartLogin
-  LocalLoginProbed(Bool)
+  AuthLoginResult(String, String)
+  SignOut
   DevSignInLocal
-  DevSignOutLocal
+  DevSignInLocalReader
   SetWorkspaceMode(@domain.WorkspaceMode)
   SetQuery(String)
   SetCategory(@domain.CategoryFilter)
@@ -484,6 +517,16 @@ pub(all) enum Msg {
   SubmitRestoreBackup
   BackupRestored(Int32, @domain.RestoreReport)
   BackupRestoreFailed(Int32, @domain.RepoError)
+  // Admin Users & Bans workflow
+  OpenUsersModal
+  UsersLoaded(Int32, Array[@domain.UserListEntry])
+  UsersLoadFailed(Int32, @domain.RepoError)
+  UsersBanEmailChanged(String)
+  UsersBanReasonChanged(String)
+  SubmitBanUser(String, String?)
+  SubmitUnbanUser(String)
+  UserBanUpdated(Int32, @domain.UserListEntry)
+  UserBanFailed(Int32, @domain.RepoError)
   // Modal dismissal
   CloseModal
 }
@@ -495,7 +538,10 @@ pub(all) enum Msg {
 pub(all) struct AppState {
   capabilities : @domain.RepoCapabilities
   session : @domain.SessionInfo
+  session_checked : Bool
   session_request_id : Int32
+  auth_error : String?
+  map_initialized : Bool
   is_localhost : Bool
   catalog : @domain.CatalogSnapshot
   load_state : @domain.LoadState
@@ -555,5 +601,6 @@ pub fn AppState::is_modal_busy(self : AppState) -> Bool {
     SyncModal(sm) => sm.csv_uploading || sm.rss_syncing || sm.schedule_saving
     TombstonesModal(tm) => tm.restoring_id is Some(_)
     BackupModal(bm) => bm.exporting || bm.restoring
+    UsersModal(um) => um.busy_email is Some(_)
   }
 }

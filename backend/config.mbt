@@ -1,10 +1,13 @@
 ///|
 /// Typed configuration for `AuthAgent`, provisioned in `golem.yaml` per environment.
-/// Holds the absolute public origin URL (e.g. `"https://pubs.vigoo.dev/"`) used for
-/// post-OIDC login redirects (`UnstructuredText::url` requires an absolute URL).
+/// Controls the browser login mode (`"pkce"`, `"cookie"`, or `"local_test"`),
+/// PKCE endpoint paths, and the absolute public origin URL for post-login redirects.
 #derive.config
 pub(all) struct AuthConfig {
   public_origin : String
+  auth_mode : String
+  pkce_authorize_url : String
+  pkce_token_url : String
 }
 
 ///|

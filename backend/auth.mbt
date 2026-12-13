@@ -49,6 +49,8 @@ pub fn session_from_principal(
         name: oidc.name,
         picture: oidc.picture,
         can_edit,
+        banned: false,
+        ban_reason: None,
       }
     }
     GolemUser(_) =>
@@ -58,6 +60,8 @@ pub fn session_from_principal(
         name: Some("Golem Admin"),
         picture: None,
         can_edit: true,
+        banned: false,
+        ban_reason: None,
       }
     Agent(ap) =>
       {
@@ -66,6 +70,8 @@ pub fn session_from_principal(
         name: Some(ap.agent_id.agent_id),
         picture: None,
         can_edit: false,
+        banned: false,
+        ban_reason: None,
       }
     Anonymous =>
       {
@@ -74,6 +80,8 @@ pub fn session_from_principal(
         name: None,
         picture: None,
         can_edit: false,
+        banned: false,
+        ban_reason: None,
       }
   }
 }

@@ -720,7 +720,11 @@
         map = null;
       }
       styleReady = false;
+      dirtyData = false;
+      dirtySelection = false;
       dirtyPickedCoord = false;
+      lastGeoJson = { type: "FeatureCollection", features: [] };
+      lastSelectedId = "";
       pickedCoord = null;
       onSelectCb = null;
       onErrorCb = null;

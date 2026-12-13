@@ -1,4 +1,17 @@
 ///|
+extern "js" fn ffi_bearer_auth_token(url : String) -> String =
+  #|(url) => {
+  #|  try {
+  #|    const sameOriginPath = typeof url === "string" && url.startsWith("/") && !url.startsWith("//") && !url.startsWith("/\\");
+  #|    if (sameOriginPath) {
+  #|      const tok = window.sessionStorage && window.sessionStorage.getItem("pubs_auth_token");
+  #|      if (tok) return tok;
+  #|    }
+  #|  } catch (_) {}
+  #|  return "";
+  #|}
+
+///|
 extern "js" fn ffi_local_test_auth_header(url : String) -> String =
   #|(url) => {
   #|  try {
@@ -55,6 +68,10 @@ impl @runtime.Transport for PubsBrowserTransport with fn send(self, req) {
   }
   if meth != "GET" && meth != "HEAD" && !req.headers().contains("X-Requested-With") {
     req.headers().set("X-Requested-With", "XMLHttpRequest")
+  }
+  let bearer_tok = ffi_bearer_auth_token(req.url())
+  if !bearer_tok.is_empty() && !req.headers().contains("Authorization") {
+    req.headers().set("Authorization", "Bearer " + bearer_tok)
   }
   let local_auth = ffi_local_test_auth_header(req.url())
   if !local_auth.is_empty() && !req.headers().contains("X-Test-Auth") {
@@ -444,6 +461,27 @@ fn from_output_session(
     name: s.name,
     picture: s.picture,
     can_edit: s.can_edit,
+    banned: s.banned,
+    ban_reason: s.ban_reason,
+  }
+}
+
+///|
+fn from_output_user_entry(
+  u : @pubs_model.OutputUserListEntry,
+) -> @domain.UserListEntry {
+  {
+    email: u.email,
+    name: u.name,
+    picture: u.picture,
+    first_seen_at: u.first_seen_at,
+    last_seen_at: u.last_seen_at,
+    login_count: u.login_count,
+    is_admin: u.is_admin,
+    banned: u.banned,
+    banned_at: u.banned_at,
+    banned_by: u.banned_by,
+    ban_reason: u.ban_reason,
   }
 }
 
@@ -1077,6 +1115,64 @@ pub impl CatalogRepository for GolemHttpRepository with fn restore_backup(
         err => return Err(map_api_error(err))
       }
       Ok(from_output_restore_report(report))
+    },
+    on_done,
+  )
+}
+
+///|
+pub impl CatalogRepository for GolemHttpRepository with fn list_users(
+  self : GolemHttpRepository,
+  on_done : (Result[Array[@domain.UserListEntry], @domain.RepoError]) -> Unit,
+) -> Unit {
+  let client = self.client
+  spawn_api_call(
+    async fn() {
+      let list = client.catalog_agent_list_users() catch {
+        err => return Err(map_api_error(err))
+      }
+      Ok(list.map(from_output_user_entry))
+    },
+    on_done,
+  )
+}
+
+///|
+pub impl CatalogRepository for GolemHttpRepository with fn ban_user(
+  self : GolemHttpRepository,
+  email : String,
+  reason : String?,
+  on_done : (Result[@domain.UserListEntry, @domain.RepoError]) -> Unit,
+) -> Unit {
+  let client = self.client
+  let body : @pubs_model.CatalogAgentBanUserBody = {
+    request: { email, reason },
+  }
+  spawn_api_call(
+    async fn() {
+      let entry = client.catalog_agent_ban_user(body~) catch {
+        err => return Err(map_api_error(err))
+      }
+      Ok(from_output_user_entry(entry))
+    },
+    on_done,
+  )
+}
+
+///|
+pub impl CatalogRepository for GolemHttpRepository with fn unban_user(
+  self : GolemHttpRepository,
+  email : String,
+  on_done : (Result[@domain.UserListEntry, @domain.RepoError]) -> Unit,
+) -> Unit {
+  let client = self.client
+  let body : @pubs_model.CatalogAgentUnbanUserBody = { request: { email, } }
+  spawn_api_call(
+    async fn() {
+      let entry = client.catalog_agent_unban_user(body~) catch {
+        err => return Err(map_api_error(err))
+      }
+      Ok(from_output_user_entry(entry))
     },
     on_done,
   )

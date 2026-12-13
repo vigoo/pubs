@@ -116,18 +116,20 @@ fn view_auth_editor_bar(
         on_click=emit(OpenBackupModal),
         "Backup",
       ),
+      @html.button(
+        type_="button",
+        class="editor-btn",
+        on_click=emit(OpenUsersModal),
+        "Users",
+      ),
+      @html.button(
+        type_="button",
+        class="editor-btn subtle",
+        title="Sign out",
+        on_click=emit(SignOut),
+        "Sign out",
+      ),
     ]
-    if s.is_localhost {
-      btns.push(
-        @html.button(
-          type_="button",
-          class="editor-btn subtle",
-          title="Sign out of local session",
-          on_click=emit(DevSignOutLocal),
-          "Sign out",
-        ),
-      )
-    }
     @html.div(class="editor-bar", [
       @html.div(class="editor-identity", [
         @html.span(class="editor-dot", attrs=@html.Attrs::build().aria_hidden("true"), ""),
@@ -139,22 +141,18 @@ fn view_auth_editor_bar(
     let who = s.session.email.unwrap_or("Signed in")
     let ro_children : Array[@html.Html] = [
       @html.span(class="editor-readonly", "\{who} · Read-only"),
+      @html.button(
+        type_="button",
+        class="editor-btn subtle",
+        title="Sign out",
+        on_click=emit(SignOut),
+        "Sign out",
+      ),
     ]
-    if s.is_localhost {
-      ro_children.push(
-        @html.button(
-          type_="button",
-          class="editor-btn subtle",
-          title="Sign out of local session",
-          on_click=emit(DevSignOutLocal),
-          "Sign out",
-        ),
-      )
-    }
     @html.div(class="editor-bar", ro_children)
   } else {
     let sign_in_title = if s.is_localhost {
-      "Sign in (automatically uses local Golem X-Test-Auth or configured OIDC)"
+      "Sign in (local test auth)"
     } else {
       "Sign in with Google"
     }
@@ -168,7 +166,7 @@ fn view_auth_editor_bar(
       ),
     ]
     @html.div(class="editor-bar", [
-      @html.span(class="editor-readonly", "Public Atlas"),
+      @html.span(class="editor-readonly", "Sign in required"),
       @html.div(class="editor-toolbar", auth_btns),
     ])
   }

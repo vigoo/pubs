@@ -983,6 +983,165 @@ fn view_backup_modal(
 }
 
 ///|
+fn view_users_modal(
+  um : @state.UsersModalState,
+  busy : Bool,
+  emit : @cmd.Emit[@state.Msg],
+) -> @html.Html {
+  let body : Array[@html.Html] = []
+  if um.error is Some(err) {
+    body.push(
+      @html.div(
+        class="form-error",
+        attrs=@html.Attrs::build().role("alert"),
+        err,
+      ),
+    )
+  }
+  let any_busy = um.busy_email is Some(_)
+  // Quick-ban form (supports pre-banning an email even before first sign-in)
+  body.push(
+    @html.div(class="sync-section user-ban-form", [
+      @html.h3(class="section-title", "Ban Email Address"),
+      @html.div(class="form-row-2", [
+        @html.div(class="form-group", [
+          @html.label(for_="ban-email-input", class="form-label", "Email *"),
+          @html.input(
+            id="ban-email-input",
+            input_type=Email,
+            class="form-input",
+            value=um.ban_email_input,
+            placeholder="user@example.com",
+            on_input=emit.map(v => UsersBanEmailChanged(v)),
+          ),
+        ]),
+        @html.div(class="form-group", [
+          @html.label(for_="ban-reason-input", class="form-label", "Reason (optional)"),
+          @html.input(
+            id="ban-reason-input",
+            input_type=Text,
+            class="form-input",
+            value=um.ban_reason_input,
+            placeholder="Optional note",
+            on_input=emit.map(v => UsersBanReasonChanged(v)),
+          ),
+        ]),
+      ]),
+      @html.div(class="form-footer", [
+        @html.button(
+          type_="button",
+          class="action-btn danger",
+          disabled=any_busy || um.ban_email_input.trim().is_empty(),
+          on_click=emit(
+            SubmitBanUser(
+              um.ban_email_input,
+              if um.ban_reason_input.trim().is_empty() {
+                None
+              } else {
+                Some(um.ban_reason_input)
+              },
+            ),
+          ),
+          "Ban Email",
+        ),
+      ]),
+    ]),
+  )
+  // Known users list
+  if um.loading {
+    body.push(@html.div(class="empty-state", "Loading known users..."))
+  } else if um.users.is_empty() {
+    body.push(
+      @html.div(
+        class="empty-state",
+        "No users have signed in yet. Users are recorded automatically when they log in.",
+      ),
+    )
+  } else {
+    let rows : Array[@html.Html] = []
+    for u in um.users {
+      let is_busy = um.busy_email == Some(u.email)
+      let display_name = match u.name {
+        Some(n) if !n.trim().is_empty() => n
+        _ => u.email
+      }
+      let badge_el : @html.Html = if u.is_admin {
+        @html.span(class="badge badge-admin", "Admin")
+      } else if u.banned {
+        @html.span(class="badge badge-banned", "Banned")
+      } else {
+        @html.span(class="badge badge-reader", "Reader")
+      }
+      let login_lbl = if u.login_count == 1 {
+        "1 login"
+      } else {
+        "\{u.login_count} logins"
+      }
+      let seen_str = if u.last_seen_at.is_empty() {
+        "Never signed in"
+      } else {
+        "Last seen \{@domain.short_date(u.last_seen_at)}"
+      }
+      let meta_lines : Array[@html.Html] = [
+        @html.div(class="user-row-top", [
+          @html.span(class="tombstone-name", display_name),
+          badge_el,
+        ]),
+        @html.div(class="user-email", u.email),
+        @html.div(class="tombstone-meta", "\{login_lbl} · \{seen_str}"),
+      ]
+      if u.banned {
+        match u.ban_reason {
+          Some(r) if !r.trim().is_empty() =>
+            meta_lines.push(
+              @html.div(class="user-ban-note", "Reason: \{r}"),
+            )
+          _ => ()
+        }
+      }
+      let action_el : @html.Html = if u.is_admin {
+        @html.span(class="meta-note", "Protected")
+      } else if u.banned {
+        @html.button(
+          type_="button",
+          class="action-btn primary",
+          disabled=any_busy,
+          on_click=emit(SubmitUnbanUser(u.email)),
+          if is_busy { "Unbanning..." } else { "Unban" },
+        )
+      } else {
+        @html.button(
+          type_="button",
+          class="action-btn danger",
+          disabled=any_busy,
+          on_click=emit(SubmitBanUser(u.email, None)),
+          if is_busy { "Banning..." } else { "Ban" },
+        )
+      }
+      rows.push(
+        @html.div(class="user-row", [
+          @html.div(class="tombstone-info", meta_lines),
+          @html.div(class="user-row-action", [action_el]),
+        ]),
+      )
+    }
+    body.push(
+      @html.div(class="sync-section", [
+        @html.h3(class="section-title", "Known Users (\{um.users.length()})"),
+        @html.div(class="tombstone-list", rows),
+      ]),
+    )
+  }
+  modal_shell(
+    "Users & Access Control",
+    "All Google accounts that have signed in. Banned accounts are immediately denied access.",
+    busy,
+    body,
+    emit,
+  )
+}
+
+///|
 /// Render whichever top-level editor modal is open (hidden temporarily during `PickCoord`).
 pub fn view_active_modal(
   s : @state.AppState,
@@ -998,5 +1157,6 @@ pub fn view_active_modal(
     SyncModal(sm) => view_sync_modal(sm, busy, emit)
     TombstonesModal(tm) => view_tombstones_modal(tm, busy, emit)
     BackupModal(bm) => view_backup_modal(bm, busy, emit)
+    UsersModal(um) => view_users_modal(um, busy, emit)
   }
 }

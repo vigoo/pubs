@@ -103,6 +103,195 @@ extern "js" fn ffi_is_localhost() -> Bool =
   #|}
 
 ///|
+extern "js" fn ffi_set_local_test_auth_user(
+  email : String,
+  name : String,
+) -> Unit =
+  #|(email, name) => {
+  #|  try {
+  #|    const h = (window.location && window.location.hostname || "").toLowerCase();
+  #|    if (h !== "localhost" && !h.endsWith(".localhost")) return;
+  #|    window.sessionStorage.setItem(
+  #|      "pubs_local_test_auth",
+  #|      JSON.stringify({
+  #|        subject: "local-" + String(email || "dev"),
+  #|        email: String(email || "editor@local.test"),
+  #|        email_verified: true,
+  #|        name: String(name || "Local User"),
+  #|      })
+  #|    );
+  #|  } catch (_) {}
+  #|}
+
+///|
+extern "js" fn ffi_clear_auth_session() -> Unit =
+  #|() => {
+  #|  try {
+  #|    window.sessionStorage.removeItem("pubs_auth_token");
+  #|    window.sessionStorage.removeItem("pubs_local_test_auth");
+  #|    window.sessionStorage.removeItem("pubs_pkce_verifier");
+  #|    window.sessionStorage.removeItem("pubs_pkce_state");
+  #|    window.sessionStorage.removeItem("pubs_pkce_token_url");
+  #|    window.sessionStorage.removeItem("pubs_pkce_redirect_uri");
+  #|  } catch (_) {}
+  #|}
+
+///|
+/// Complete an incoming OAuth2 PKCE redirect (`?code=...&state=...`) on startup.
+/// Exchanges the authorization code at Golem's `/.golem/oidc/<id>/token` endpoint,
+/// stores the Bearer access token in `sessionStorage`, strips query parameters
+/// from the address bar, and invokes `on_done(ok, error_msg)`.
+extern "js" fn ffi_complete_pkce_callback(
+  on_done : (Bool, String) -> Unit,
+) -> Unit =
+  #|(onDone) => {
+  #|  try {
+  #|    const params = new URLSearchParams(window.location.search || "");
+  #|    const oauthErr = params.get("error");
+  #|    const code = params.get("code");
+  #|    const state = params.get("state");
+  #|    if (!oauthErr && !code) {
+  #|      onDone(true, "");
+  #|      return;
+  #|    }
+  #|    try {
+  #|      window.history.replaceState({}, "", window.location.pathname || "/");
+  #|    } catch (_) {}
+  #|    if (oauthErr) {
+  #|      const desc = params.get("error_description") || oauthErr;
+  #|      onDone(false, "Sign-in failed: " + desc);
+  #|      return;
+  #|    }
+  #|    const expectedState = window.sessionStorage.getItem("pubs_pkce_state") || "";
+  #|    const verifier = window.sessionStorage.getItem("pubs_pkce_verifier") || "";
+  #|    const tokenUrl = window.sessionStorage.getItem("pubs_pkce_token_url") || "";
+  #|    const redirectUri = window.sessionStorage.getItem("pubs_pkce_redirect_uri") || (window.location.origin + "/");
+  #|    window.sessionStorage.removeItem("pubs_pkce_state");
+  #|    window.sessionStorage.removeItem("pubs_pkce_verifier");
+  #|    window.sessionStorage.removeItem("pubs_pkce_token_url");
+  #|    window.sessionStorage.removeItem("pubs_pkce_redirect_uri");
+  #|    if (!state || state !== expectedState || !verifier || !tokenUrl) {
+  #|      onDone(false, "Sign-in session expired or state mismatch. Please try signing in again.");
+  #|      return;
+  #|    }
+  #|    const body = new URLSearchParams({
+  #|      grant_type: "authorization_code",
+  #|      code: code,
+  #|      code_verifier: verifier,
+  #|      redirect_uri: redirectUri,
+  #|    });
+  #|    fetch(tokenUrl, {
+  #|      method: "POST",
+  #|      credentials: "same-origin",
+  #|      headers: {
+  #|        "Content-Type": "application/x-www-form-urlencoded",
+  #|        "Accept": "application/json",
+  #|      },
+  #|      body: body.toString(),
+  #|    })
+  #|      .then(async (resp) => {
+  #|        if (!resp.ok) {
+  #|          onDone(false, "Token exchange failed (HTTP " + resp.status + "). Please try again.");
+  #|          return;
+  #|        }
+  #|        const json = await resp.json();
+  #|        const tok = json && typeof json.access_token === "string" ? json.access_token : "";
+  #|        if (!tok) {
+  #|          onDone(false, "Token exchange returned no access token.");
+  #|          return;
+  #|        }
+  #|        window.sessionStorage.setItem("pubs_auth_token", tok);
+  #|        onDone(true, "");
+  #|      })
+  #|      .catch((err) => {
+  #|        onDone(false, "Sign-in network error: " + (err && err.message ? err.message : String(err)));
+  #|      });
+  #|  } catch (err) {
+  #|    onDone(false, "Sign-in error: " + String(err));
+  #|  }
+  #|}
+
+///|
+/// Discover auth mode via `GET /auth/config` and start the appropriate flow:
+/// - `"pkce"`: generate S256 PKCE verifier/challenge + state and navigate to Golem's authorize endpoint
+/// - `"local_test"` (localhost only): report `"local_test"` to MoonBit state
+/// - `"cookie"` (fallback): navigate to `/auth/login`
+extern "js" fn ffi_start_auth_login(
+  on_result : (String, String) -> Unit,
+) -> Unit =
+  #|(onResult) => {
+  #|  const toBase64Url = (bytes) => {
+  #|    let bin = "";
+  #|    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  #|    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  #|  };
+  #|  const randomUrlSafe = (len) => {
+  #|    const arr = new Uint8Array(len);
+  #|    window.crypto.getRandomValues(arr);
+  #|    return toBase64Url(arr);
+  #|  };
+  #|  (async () => {
+  #|    try {
+  #|      const resp = await fetch("/auth/config", {
+  #|        method: "GET",
+  #|        credentials: "same-origin",
+  #|        cache: "no-store",
+  #|        headers: { "Accept": "application/json" },
+  #|      });
+  #|      if (!resp.ok) {
+  #|        const h = (window.location && window.location.hostname || "").toLowerCase();
+  #|        if (h === "localhost" || h.endsWith(".localhost")) {
+  #|          onResult("local_test", "");
+  #|        } else {
+  #|          window.location.assign("/auth/login");
+  #|        }
+  #|        return;
+  #|      }
+  #|      const cfg = await resp.json();
+  #|      const mode = String((cfg && cfg.auth_mode) || "cookie").toLowerCase();
+  #|      const h = (window.location && window.location.hostname || "").toLowerCase();
+  #|      const isLocal = h === "localhost" || h.endsWith(".localhost");
+  #|      if (mode === "local_test" && isLocal) {
+  #|        onResult("local_test", "");
+  #|        return;
+  #|      }
+  #|      if (mode === "pkce" && cfg.authorize_url && cfg.token_url) {
+  #|        const verifier = randomUrlSafe(48);
+  #|        const state = randomUrlSafe(24);
+  #|        const data = new TextEncoder().encode(verifier);
+  #|        const digest = await window.crypto.subtle.digest("SHA-256", data);
+  #|        const challenge = toBase64Url(new Uint8Array(digest));
+  #|        const redirectUri = window.location.origin + "/";
+  #|        const authUrl = new URL(cfg.authorize_url, window.location.origin);
+  #|        if (authUrl.origin !== window.location.origin) {
+  #|          onResult("error", "Refusing cross-origin authorize URL.");
+  #|          return;
+  #|        }
+  #|        const tokUrl = new URL(cfg.token_url, window.location.origin);
+  #|        if (tokUrl.origin !== window.location.origin) {
+  #|          onResult("error", "Refusing cross-origin token URL.");
+  #|          return;
+  #|        }
+  #|        window.sessionStorage.setItem("pubs_pkce_verifier", verifier);
+  #|        window.sessionStorage.setItem("pubs_pkce_state", state);
+  #|        window.sessionStorage.setItem("pubs_pkce_token_url", tokUrl.pathname);
+  #|        window.sessionStorage.setItem("pubs_pkce_redirect_uri", redirectUri);
+  #|        authUrl.searchParams.set("response_type", "code");
+  #|        authUrl.searchParams.set("redirect_uri", redirectUri);
+  #|        authUrl.searchParams.set("state", state);
+  #|        authUrl.searchParams.set("code_challenge", challenge);
+  #|        authUrl.searchParams.set("code_challenge_method", "S256");
+  #|        window.location.assign(authUrl.href);
+  #|        return;
+  #|      }
+  #|      window.location.assign("/auth/login");
+  #|    } catch (err) {
+  #|      onResult("error", "Failed to start sign-in: " + (err && err.message ? err.message : String(err)));
+  #|    }
+  #|  })();
+  #|}
+
+///|
 extern "js" fn ffi_set_local_test_auth(enabled : Bool) -> Unit =
   #|(enabled) => {
   #|  try {
@@ -279,6 +468,26 @@ extern "js" fn ffi_probe_local_login(on_result : (Bool) -> Unit) -> Unit =
 ///|
 pub fn set_local_test_auth(enabled : Bool) -> Unit {
   ffi_set_local_test_auth(enabled)
+}
+
+///|
+pub fn set_local_test_auth_user(email : String, name : String) -> Unit {
+  ffi_set_local_test_auth_user(email, name)
+}
+
+///|
+pub fn clear_auth_session() -> Unit {
+  ffi_clear_auth_session()
+}
+
+///|
+pub fn complete_pkce_callback(on_done : (Bool, String) -> Unit) -> Unit {
+  ffi_complete_pkce_callback(on_done)
+}
+
+///|
+pub fn start_auth_login(on_result : (String, String) -> Unit) -> Unit {
+  ffi_start_auth_login(on_result)
 }
 
 ///|

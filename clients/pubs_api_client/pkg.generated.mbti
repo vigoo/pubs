@@ -44,8 +44,16 @@ pub fn CatalogAgentApplyEnrichmentError::from_api_error(status~ : Int32, body~ :
 #derive(Eq, @debug.Debug)
 pub(all) enum CatalogAgentAuthMeError {
   Status400(@model.ErrorsBody)
+  Status500(@model.OutputApiError)
 }
 pub fn CatalogAgentAuthMeError::from_api_error(status~ : Int32, body~ : String) -> Self?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CatalogAgentBanUserError {
+  Status400(@model.ErrorsBody)
+  Status500(@model.OutputApiError)
+}
+pub fn CatalogAgentBanUserError::from_api_error(status~ : Int32, body~ : String) -> Self?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum CatalogAgentConfigureSyncScheduleError {
@@ -92,12 +100,14 @@ pub fn CatalogAgentExportBackupError::from_api_error(status~ : Int32, body~ : St
 #derive(Eq, @debug.Debug)
 pub(all) enum CatalogAgentGetCatalogError {
   Status400(@model.ErrorsBody)
+  Status500(@model.OutputApiError)
 }
 pub fn CatalogAgentGetCatalogError::from_api_error(status~ : Int32, body~ : String) -> Self?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum CatalogAgentGetCountryTownsError {
   Status400(@model.ErrorsBody)
+  Status500(@model.OutputApiError)
 }
 pub fn CatalogAgentGetCountryTownsError::from_api_error(status~ : Int32, body~ : String) -> Self?
 
@@ -113,6 +123,7 @@ pub fn CatalogAgentGetPendingEnrichmentError::from_api_error(status~ : Int32, bo
 pub(all) enum CatalogAgentGetPlaceError {
   Status400(@model.ErrorsBody)
   Status404
+  Status500(@model.OutputApiError)
 }
 pub fn CatalogAgentGetPlaceError::from_api_error(status~ : Int32, body~ : String) -> Self?
 
@@ -126,6 +137,7 @@ pub fn CatalogAgentGetSyncStatusError::from_api_error(status~ : Int32, body~ : S
 #derive(Eq, @debug.Debug)
 pub(all) enum CatalogAgentGetTownPubsError {
   Status400(@model.ErrorsBody)
+  Status500(@model.OutputApiError)
 }
 pub fn CatalogAgentGetTownPubsError::from_api_error(status~ : Int32, body~ : String) -> Self?
 
@@ -139,6 +151,7 @@ pub fn CatalogAgentImportCatalogBatchError::from_api_error(status~ : Int32, body
 #derive(Eq, @debug.Debug)
 pub(all) enum CatalogAgentListCountriesError {
   Status400(@model.ErrorsBody)
+  Status500(@model.OutputApiError)
 }
 pub fn CatalogAgentListCountriesError::from_api_error(status~ : Int32, body~ : String) -> Self?
 
@@ -155,6 +168,13 @@ pub(all) enum CatalogAgentListTombstonesError {
   Status500(@model.OutputApiError)
 }
 pub fn CatalogAgentListTombstonesError::from_api_error(status~ : Int32, body~ : String) -> Self?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CatalogAgentListUsersError {
+  Status400(@model.ErrorsBody)
+  Status500(@model.OutputApiError)
+}
+pub fn CatalogAgentListUsersError::from_api_error(status~ : Int32, body~ : String) -> Self?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum CatalogAgentQuickAddCommitError {
@@ -201,6 +221,7 @@ pub fn CatalogAgentRestorePlaceError::from_api_error(status~ : Int32, body~ : St
 #derive(Eq, @debug.Debug)
 pub(all) enum CatalogAgentSearchPlacesError {
   Status400(@model.ErrorsBody)
+  Status500(@model.OutputApiError)
 }
 pub fn CatalogAgentSearchPlacesError::from_api_error(status~ : Int32, body~ : String) -> Self?
 
@@ -217,6 +238,13 @@ pub(all) enum CatalogAgentSyncUntappdRssError {
   Status500(@model.OutputApiError)
 }
 pub fn CatalogAgentSyncUntappdRssError::from_api_error(status~ : Int32, body~ : String) -> Self?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CatalogAgentUnbanUserError {
+  Status400(@model.ErrorsBody)
+  Status500(@model.OutputApiError)
+}
+pub fn CatalogAgentUnbanUserError::from_api_error(status~ : Int32, body~ : String) -> Self?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum CatalogAgentUpdatePlaceError {
@@ -238,6 +266,7 @@ pub struct PubsApiClient[T] {
 }
 pub async fn[T : @openapi_client_runtime.Transport] PubsApiClient::catalog_agent_apply_enrichment(Self[T], id~ : String, body~ : @model.CatalogAgentApplyEnrichmentBody) -> @model.OutputPlace raise ApiError
 pub async fn[T : @openapi_client_runtime.Transport] PubsApiClient::catalog_agent_auth_me(Self[T]) -> @model.OutputSessionInfo raise ApiError
+pub async fn[T : @openapi_client_runtime.Transport] PubsApiClient::catalog_agent_ban_user(Self[T], body~ : @model.CatalogAgentBanUserBody) -> @model.OutputUserListEntry raise ApiError
 pub async fn[T : @openapi_client_runtime.Transport] PubsApiClient::catalog_agent_configure_sync_schedule(Self[T], body~ : @model.CatalogAgentConfigureSyncScheduleBody) -> @model.OutputSyncStatus raise ApiError
 pub async fn[T : @openapi_client_runtime.Transport] PubsApiClient::catalog_agent_create_place(Self[T], body~ : @model.CatalogAgentCreatePlaceBody) -> @model.OutputPlace raise ApiError
 pub async fn[T : @openapi_client_runtime.Transport] PubsApiClient::catalog_agent_delete_place(Self[T], id~ : String) -> @model.OutputTombstoneEntry raise ApiError
@@ -254,6 +283,7 @@ pub async fn[T : @openapi_client_runtime.Transport] PubsApiClient::catalog_agent
 pub async fn[T : @openapi_client_runtime.Transport] PubsApiClient::catalog_agent_list_countries(Self[T]) -> Array[@model.OutputCountrySummary] raise ApiError
 pub async fn[T : @openapi_client_runtime.Transport] PubsApiClient::catalog_agent_list_ignored(Self[T]) -> Array[@model.OutputPlace] raise ApiError
 pub async fn[T : @openapi_client_runtime.Transport] PubsApiClient::catalog_agent_list_tombstones(Self[T]) -> Array[@model.OutputTombstoneEntry] raise ApiError
+pub async fn[T : @openapi_client_runtime.Transport] PubsApiClient::catalog_agent_list_users(Self[T]) -> Array[@model.OutputUserListEntry] raise ApiError
 pub async fn[T : @openapi_client_runtime.Transport] PubsApiClient::catalog_agent_quick_add_commit(Self[T], body~ : @model.CatalogAgentQuickAddCommitBody) -> @model.OutputPlace raise ApiError
 pub async fn[T : @openapi_client_runtime.Transport] PubsApiClient::catalog_agent_quick_add_create(Self[T], body~ : @model.CatalogAgentQuickAddCreateBody) -> @model.OutputPlace raise ApiError
 pub async fn[T : @openapi_client_runtime.Transport] PubsApiClient::catalog_agent_quick_add_preview(Self[T], body~ : @model.CatalogAgentQuickAddPreviewBody) -> @model.OutputQuickAddDraft raise ApiError
@@ -263,6 +293,7 @@ pub async fn[T : @openapi_client_runtime.Transport] PubsApiClient::catalog_agent
 pub async fn[T : @openapi_client_runtime.Transport] PubsApiClient::catalog_agent_search_places(Self[T], q? : String, category? : String, country? : String) -> Array[@model.OutputPlace] raise ApiError
 pub async fn[T : @openapi_client_runtime.Transport] PubsApiClient::catalog_agent_sync_untappd_csv(Self[T], body~ : @model.CatalogAgentSyncUntappdCsvBody) -> @model.OutputImportReport raise ApiError
 pub async fn[T : @openapi_client_runtime.Transport] PubsApiClient::catalog_agent_sync_untappd_rss(Self[T], body~ : @model.CatalogAgentSyncUntappdRssBody) -> @model.OutputImportReport raise ApiError
+pub async fn[T : @openapi_client_runtime.Transport] PubsApiClient::catalog_agent_unban_user(Self[T], body~ : @model.CatalogAgentUnbanUserBody) -> @model.OutputUserListEntry raise ApiError
 pub async fn[T : @openapi_client_runtime.Transport] PubsApiClient::catalog_agent_update_place(Self[T], id~ : String, body~ : @model.CatalogAgentUpdatePlaceBody) -> @model.OutputPlace raise ApiError
 pub fn[T] PubsApiClient::config(Self[T]) -> ClientConfig
 pub fn[T] PubsApiClient::new(T, base_url? : String, auth? : Auth, default_headers? : @openapi_client_runtime.Headers) -> Self[T]
@@ -287,6 +318,9 @@ pub(open) trait AdminClient {
   async fn catalog_agent_restore_backup(Self, body~ : @model.CatalogAgentRestoreBackupBody) -> @model.OutputRestoreReport raise ApiError
   async fn catalog_agent_list_ignored(Self) -> Array[@model.OutputPlace] raise ApiError
   async fn catalog_agent_rebuild_hierarchy(Self) -> Int32 raise ApiError
+  async fn catalog_agent_list_users(Self) -> Array[@model.OutputUserListEntry] raise ApiError
+  async fn catalog_agent_ban_user(Self, body~ : @model.CatalogAgentBanUserBody) -> @model.OutputUserListEntry raise ApiError
+  async fn catalog_agent_unban_user(Self, body~ : @model.CatalogAgentUnbanUserBody) -> @model.OutputUserListEntry raise ApiError
 }
 
 pub(open) trait AuthClient {

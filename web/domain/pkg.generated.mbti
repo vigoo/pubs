@@ -408,6 +408,8 @@ pub(all) struct SessionInfo {
   name : String?
   picture : String?
   can_edit : Bool
+  banned : Bool
+  ban_reason : String?
 }
 pub fn SessionInfo::anonymous() -> Self
 
@@ -446,6 +448,21 @@ pub(all) struct TombstoneEntry {
 pub(all) struct TownGroup {
   name : String
   places : Array[Place]
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct UserListEntry {
+  email : String
+  name : String?
+  picture : String?
+  first_seen_at : String
+  last_seen_at : String
+  login_count : Int32
+  is_admin : Bool
+  banned : Bool
+  banned_at : String?
+  banned_by : String?
+  ban_reason : String?
 }
 
 #derive(Eq, @debug.Debug)

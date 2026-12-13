@@ -2,7 +2,11 @@
 package "vigoo/pubs_web/dom_port"
 
 // Values
+pub fn clear_auth_session() -> Unit
+
 pub fn clear_file_input(String) -> Unit
+
+pub fn complete_pkce_callback((Bool, String) -> Unit) -> Unit
 
 pub fn download_json_file(String, String) -> Unit
 
@@ -29,6 +33,10 @@ pub fn scroll_sidebar_to_place(String) -> Unit
 pub fn set_body_detail_open(Bool) -> Unit
 
 pub fn set_local_test_auth(Bool) -> Unit
+
+pub fn set_local_test_auth_user(String, String) -> Unit
+
+pub fn start_auth_login((String, String) -> Unit) -> Unit
 
 // Errors
 

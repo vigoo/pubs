@@ -241,3 +241,17 @@ test "normalize_selected_enrichment_fields validates, deduplicates, and rejects 
     is Err(_),
   )
 }
+
+///|
+test "normalize_user_email validates and normalizes addresses" {
+  assert_eq(
+    @domain.normalize_user_email("  Alice.Smith@Example.COM "),
+    Ok("alice.smith@example.com"),
+  )
+  assert_true(@domain.normalize_user_email("") is Err(_))
+  assert_true(@domain.normalize_user_email("no-at-sign") is Err(_))
+  assert_true(@domain.normalize_user_email("a@b@c.com") is Err(_))
+  assert_true(@domain.normalize_user_email("a@localhost") is Err(_))
+  assert_true(@domain.normalize_user_email("a@.example.com") is Err(_))
+  assert_true(@domain.normalize_user_email("a b@example.com") is Err(_))
+}

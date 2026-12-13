@@ -1,5 +1,7 @@
 ///|
-/// Initial application state. Initializes MapLibre, loads catalog, and probes session in parallel.
+/// Initial application state. Completes any pending OAuth PKCE callback first
+/// before probing the session; never loads catalog or initializes the map until
+/// an authenticated, non-banned session is confirmed.
 pub fn init_state(
   capabilities~ : @domain.RepoCapabilities = @domain.RepoCapabilities::read_only(),
   is_localhost~ : Bool = false,
@@ -7,11 +9,14 @@ pub fn init_state(
   let st : AppState = {
     capabilities,
     session: @domain.SessionInfo::anonymous(),
-    session_request_id: 1,
+    session_checked: false,
+    session_request_id: 0,
+    auth_error: None,
+    map_initialized: false,
     is_localhost,
     catalog: @domain.CatalogSnapshot::empty(),
     load_state: Loading,
-    load_request_id: 1,
+    load_request_id: 0,
     edit_req_id: 0,
     delete_req_id: 0,
     enrichment_req_id: 0,
@@ -33,58 +38,133 @@ pub fn init_state(
     map_error: None,
     mobile_sidebar_open: true,
   }
-  (st, [InitMap(Dark), LoadCatalog(1), LoadSession(1)])
+  (st, [CompletePkceCallback])
+}
+
+///|
+/// Wipe all in-memory catalog, filter view, detail/modal state, and map state
+/// when transitioning to an unauthenticated or banned gate.
+fn clear_private_catalog_state(
+  s : AppState,
+  next_session : @domain.SessionInfo,
+  toast~ : Toast? = None,
+) -> (AppState, Array[Effect]) {
+  let effs : Array[Effect] = [
+    SetBodyDetailOpen(false),
+    SetMapMode(Browse),
+    ClearPickedCoord,
+  ]
+  if s.map_initialized {
+    effs.push(DestroyMap)
+  }
+  let next : AppState = {
+    ..s,
+    session: next_session,
+    session_checked: true,
+    capabilities: @domain.RepoCapabilities::read_only(),
+    map_initialized: false,
+    catalog: @domain.CatalogSnapshot::empty(),
+    load_state: Loading,
+    load_request_id: s.load_request_id + 1,
+    derived: @domain.CatalogView::empty(),
+    derived_seq: s.derived_seq + 1,
+    expanded_country: None,
+    expanded_town: None,
+    detail: Closed,
+    confirm_delete_id: None,
+    deleting_id: None,
+    delete_req_id: s.delete_req_id + 1,
+    edit_req_id: s.edit_req_id + 1,
+    enrichment_req_id: s.enrichment_req_id + 1,
+    enrichment: NoEnrichment,
+    modal: NoModal,
+    modal_seq: s.modal_seq + 1,
+    mode: Browse,
+    map_mode: Browse,
+    map_error: None,
+    toast,
+  }
+  (next, effs)
 }
 
 ///|
 /// Downgrade stale auth/capability state whenever an authenticated backend call
-/// returns `Unauthorized` (expired OIDC cookie) or `Forbidden` (revoked allowlist),
-/// resyncing the catalog view immediately if exiting `TriageInbox` and surfacing an error toast.
+/// returns `Unauthorized` (expired/revoked session) or `Forbidden` (revoked admin
+/// role or newly banned account).
 fn reconcile_auth_error_with_effects(
   s : AppState,
   err : @domain.RepoError,
 ) -> (AppState, Array[Effect]) {
-  let close_editor_ui = fn(
-    next_session : @domain.SessionInfo,
-  ) -> (AppState, Array[Effect]) {
-    let was_triage = s.mode != Browse
-    let had_modal = s.modal != NoModal
-    let next_detail : DetailMode = match s.detail {
-      Editing(id, _, _) => Viewing(id)
-      other => other
-    }
-    let was_editing = s.detail is Editing(_, _, _)
-    let base : AppState = {
-      ..s,
-      session: next_session,
-      session_request_id: s.session_request_id + 1,
-      enrichment_req_id: s.enrichment_req_id + 1,
-      modal_seq: if had_modal { s.modal_seq + 1 } else { s.modal_seq },
-      modal: NoModal,
-      detail: next_detail,
-      confirm_delete_id: None,
-      map_mode: Browse,
-      capabilities: @domain.RepoCapabilities::read_only(),
-      enrichment: NoEnrichment,
-      mode: Browse,
-      toast: Some({ kind: Error, message: err.message() }),
-    }
-    let (final_st, effs) = if was_triage {
-      apply_filters(base, base.filters, relax_empty=true, fit_on_change=false)
-    } else {
-      (base, [])
-    }
-    if had_modal || was_editing || s.map_mode != Browse {
-      effs.push(SetMapMode(Browse))
-      effs.push(ClearPickedCoord)
-    }
-    (final_st, effs)
-  }
   match err {
-    Unauthorized => close_editor_ui(@domain.SessionInfo::anonymous())
-    Forbidden(_) => close_editor_ui({ ..s.session, can_edit: false })
+    Unauthorized => {
+      let (next, effs) = clear_private_catalog_state(
+        { ..s, session_request_id: s.session_request_id + 1, auth_error: None },
+        @domain.SessionInfo::anonymous(),
+        toast=Some({ kind: Error, message: err.message() }),
+      )
+      effs.push(ClearAuthSession)
+      (next, effs)
+    }
+    Forbidden(_) => {
+      let was_triage = s.mode != Browse
+      let had_modal = s.modal != NoModal
+      let next_detail : DetailMode = match s.detail {
+        Editing(id, _, _) => Viewing(id)
+        other => other
+      }
+      let was_editing = s.detail is Editing(_, _, _)
+      let next_sess_req = s.session_request_id + 1
+      let base : AppState = {
+        ..s,
+        session: { ..s.session, can_edit: false },
+        session_request_id: next_sess_req,
+        enrichment_req_id: s.enrichment_req_id + 1,
+        modal_seq: if had_modal { s.modal_seq + 1 } else { s.modal_seq },
+        modal: NoModal,
+        detail: next_detail,
+        confirm_delete_id: None,
+        map_mode: Browse,
+        capabilities: @domain.RepoCapabilities::read_only(),
+        enrichment: NoEnrichment,
+        mode: Browse,
+        toast: Some({ kind: Error, message: err.message() }),
+      }
+      let (final_st, effs) = if was_triage {
+        apply_filters(base, base.filters, relax_empty=true, fit_on_change=false)
+      } else {
+        (base, [])
+      }
+      if had_modal || was_editing || s.map_mode != Browse {
+        effs.push(SetMapMode(Browse))
+        effs.push(ClearPickedCoord)
+      }
+      // Re-verify session so a newly banned user is moved to the Access Denied gate.
+      effs.push(LoadSession(next_sess_req))
+      (final_st, effs)
+    }
     _ => (s, [])
   }
+}
+
+///|
+fn upsert_user_entry(
+  users : Array[@domain.UserListEntry],
+  entry : @domain.UserListEntry,
+) -> Array[@domain.UserListEntry] {
+  let out : Array[@domain.UserListEntry] = []
+  let mut replaced = false
+  for u in users {
+    if u.email == entry.email {
+      out.push(entry)
+      replaced = true
+    } else {
+      out.push(u)
+    }
+  }
+  if !replaced {
+    out.push(entry)
+  }
+  out
 }
 
 ///|
@@ -602,6 +682,9 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
       if req_id != s.load_request_id {
         return (s, [])
       }
+      if err is Unauthorized || err is Forbidden(_) {
+        return reconcile_auth_error_with_effects(s, err)
+      }
       if s.load_state == Ready {
         (
           {
@@ -618,21 +701,67 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
       }
     }
     RetryLoadCatalog => {
+      if !s.session.authenticated || s.session.banned {
+        return (s, [])
+      }
       let next_req = s.load_request_id + 1
       (
         { ..s, load_state: Loading, load_request_id: next_req, },
         [LoadCatalog(next_req)],
       )
     }
+    PkceCallbackDone(ok, err_msg) =>
+      if !ok {
+        let msg = if err_msg.trim().is_empty() {
+          "Sign-in failed. Please try again."
+        } else {
+          err_msg
+        }
+        (
+          {
+            ..s,
+            session_checked: true,
+            auth_error: Some(msg),
+            session: @domain.SessionInfo::anonymous(),
+            capabilities: @domain.RepoCapabilities::read_only(),
+          },
+          [],
+        )
+      } else {
+        let next_req = s.session_request_id + 1
+        ({ ..s, session_request_id: next_req, auth_error: None }, [LoadSession(next_req)])
+      }
     SessionLoaded(req_id, session) => {
       if req_id != s.session_request_id {
         return (s, [])
       }
+      if !session.authenticated || session.banned {
+        return clear_private_catalog_state(
+          { ..s, auth_error: None },
+          session,
+          toast=s.toast,
+        )
+      }
       let caps = @domain.RepoCapabilities::from_session(session)
-      let mut next : AppState = { ..s, session, capabilities: caps }
+      let mut next : AppState = {
+        ..s,
+        session,
+        session_checked: true,
+        auth_error: None,
+        capabilities: caps,
+      }
       let effects : Array[Effect] = []
-      if caps.can_enrich && s.detail is Viewing(id) {
-        let next_ereq = s.enrichment_req_id + 1
+      if !next.map_initialized {
+        next = { ..next, map_initialized: true }
+        effects.push(InitMap(next.map_style))
+      }
+      if next.load_state != Ready {
+        let next_load = next.load_request_id + 1
+        next = { ..next, load_state: Loading, load_request_id: next_load }
+        effects.push(LoadCatalog(next_load))
+      }
+      if caps.can_enrich && next.detail is Viewing(id) {
+        let next_ereq = next.enrichment_req_id + 1
         next = {
           ..next,
           enrichment_req_id: next_ereq,
@@ -646,30 +775,32 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
       if req_id != s.session_request_id {
         return (s, [])
       }
-      (
-        {
-          ..s,
-          session: @domain.SessionInfo::anonymous(),
-          capabilities: @domain.RepoCapabilities::read_only(),
-        },
-        [],
+      clear_private_catalog_state(
+        { ..s, auth_error: None },
+        @domain.SessionInfo::anonymous(),
+        toast=s.toast,
       )
     }
-    StartLogin =>
-      if s.is_localhost {
-        (s, [ProbeLocalLogin])
-      } else {
-        (s, [NavigateSameOrigin("/auth/login")])
-      }
-    LocalLoginProbed(oidc_available) =>
-      if oidc_available || !s.is_localhost {
-        (s, [NavigateSameOrigin("/auth/login")])
-      } else {
+    StartLogin => ({ ..s, auth_error: None }, [StartAuthLogin])
+    AuthLoginResult(mode, err_msg) =>
+      if mode == "local_test" && s.is_localhost {
         let next_req = s.session_request_id + 1
         (
-          { ..s, session_request_id: next_req },
-          [SetLocalTestAuth(true), LoadSession(next_req)],
+          { ..s, session_request_id: next_req, auth_error: None },
+          [
+            SetLocalTestAuthUser("editor@local.test", "Local Admin"),
+            LoadSession(next_req),
+          ],
         )
+      } else if mode == "error" {
+        let msg = if err_msg.trim().is_empty() {
+          "Unable to start sign-in."
+        } else {
+          err_msg
+        }
+        ({ ..s, auth_error: Some(msg) }, [])
+      } else {
+        (s, [])
       }
     DevSignInLocal =>
       if !s.is_localhost {
@@ -677,47 +808,35 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
       } else {
         let next_req = s.session_request_id + 1
         (
-          { ..s, session_request_id: next_req },
-          [SetLocalTestAuth(true), LoadSession(next_req)],
+          { ..s, session_request_id: next_req, auth_error: None },
+          [
+            SetLocalTestAuthUser("editor@local.test", "Local Admin"),
+            LoadSession(next_req),
+          ],
         )
       }
-    DevSignOutLocal =>
+    DevSignInLocalReader =>
       if !s.is_localhost {
         (s, [])
       } else {
         let next_req = s.session_request_id + 1
-        let next_detail : DetailMode = match s.detail {
-          Editing(id, _, _) => Viewing(id)
-          other => other
-        }
-        let base : AppState = {
-          ..s,
-          session: @domain.SessionInfo::anonymous(),
-          session_request_id: next_req,
-          capabilities: @domain.RepoCapabilities::read_only(),
-          detail: next_detail,
-          confirm_delete_id: None,
-          deleting_id: None,
-          delete_req_id: s.delete_req_id + 1,
-          enrichment_req_id: s.enrichment_req_id + 1,
-          enrichment: NoEnrichment,
-          modal: NoModal,
-          modal_seq: s.modal_seq + 1,
-          map_mode: Browse,
-          mode: Browse,
-          toast: Some({ kind: Info, message: "Switched to read-only visitor view." }),
-        }
-        let (st2, effs) = apply_filters(
-          base,
-          base.filters,
-          relax_empty=true,
-          fit_on_change=false,
+        (
+          { ..s, session_request_id: next_req, auth_error: None },
+          [
+            SetLocalTestAuthUser("guest@local.test", "Local Reader"),
+            LoadSession(next_req),
+          ],
         )
-        effs.push(SetLocalTestAuth(false))
-        effs.push(SetMapMode(Browse))
-        effs.push(ClearPickedCoord)
-        (st2, effs)
       }
+    SignOut => {
+      let (next, effs) = clear_private_catalog_state(
+        { ..s, session_request_id: s.session_request_id + 1, auth_error: None },
+        @domain.SessionInfo::anonymous(),
+        toast=Some({ kind: Info, message: "Signed out." }),
+      )
+      effs.push(ClearAuthSession)
+      (next, effs)
+    }
     SetWorkspaceMode(next_mode) => {
       if s.mode == next_mode {
         return (s, [])
@@ -2785,6 +2904,203 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
               modal: BackupModal({
                 ..bm,
                 restoring: false,
+                error: Some(err.message()),
+              }),
+            },
+            auth_effs,
+          )
+        _ =>
+          (
+            { ..base, toast: Some({ kind: Error, message: err.message() }) },
+            auth_effs,
+          )
+      }
+    }
+    // ---------- Admin Users & Bans Workflow ----------
+    OpenUsersModal =>
+      if !s.capabilities.can_edit {
+        (s, [])
+      } else {
+        let next_seq = s.modal_seq + 1
+        (
+          {
+            ..s,
+            modal_seq: next_seq,
+            modal: UsersModal(UsersModalState::initial()),
+            map_mode: Browse,
+          },
+          [
+            SetMapMode(Browse),
+            ClearPickedCoord,
+            LoadUsers(next_seq),
+            FocusModalDialog,
+          ],
+        )
+      }
+    UsersLoaded(seq, users) =>
+      if seq != s.modal_seq {
+        (s, [])
+      } else {
+        match s.modal {
+          UsersModal(um) =>
+            (
+              {
+                ..s,
+                modal: UsersModal({ ..um, loading: false, users, error: None }),
+              },
+              [],
+            )
+          _ => (s, [])
+        }
+      }
+    UsersLoadFailed(seq, err) => {
+      let (base, auth_effs) = reconcile_auth_error_with_effects(s, err)
+      match base.modal {
+        UsersModal(um) if seq == base.modal_seq =>
+          (
+            {
+              ..base,
+              modal: UsersModal({
+                ..um,
+                loading: false,
+                error: Some(err.message()),
+              }),
+            },
+            auth_effs,
+          )
+        _ => (base, auth_effs)
+      }
+    }
+    UsersBanEmailChanged(val) =>
+      match s.modal {
+        UsersModal(um) if um.busy_email is None =>
+          (
+            {
+              ..s,
+              modal: UsersModal({ ..um, ban_email_input: val, error: None }),
+            },
+            [],
+          )
+        _ => (s, [])
+      }
+    UsersBanReasonChanged(val) =>
+      match s.modal {
+        UsersModal(um) if um.busy_email is None =>
+          (
+            {
+              ..s,
+              modal: UsersModal({ ..um, ban_reason_input: val, error: None }),
+            },
+            [],
+          )
+        _ => (s, [])
+      }
+    SubmitBanUser(raw_email, reason_opt) =>
+      if !s.capabilities.can_edit {
+        (s, [])
+      } else {
+        match s.modal {
+          UsersModal(um) if um.busy_email is None => {
+            let trimmed = raw_email.trim().to_owned()
+            if trimmed.is_empty() || !trimmed.contains("@") {
+              (
+                {
+                  ..s,
+                  modal: UsersModal({
+                    ..um,
+                    error: Some("Enter a valid email address to ban."),
+                  }),
+                },
+                [],
+              )
+            } else {
+              let clean_reason = match reason_opt {
+                Some(r) => opt_trimmed(r)
+                None => opt_trimmed(um.ban_reason_input)
+              }
+              (
+                {
+                  ..s,
+                  modal: UsersModal({
+                    ..um,
+                    busy_email: Some(trimmed),
+                    error: None,
+                  }),
+                },
+                [BanUser(s.modal_seq, trimmed, clean_reason)],
+              )
+            }
+          }
+          _ => (s, [])
+        }
+      }
+    SubmitUnbanUser(email) =>
+      if !s.capabilities.can_edit {
+        (s, [])
+      } else {
+        match s.modal {
+          UsersModal(um) if um.busy_email is None => {
+            let trimmed = email.trim().to_owned()
+            if trimmed.is_empty() {
+              (s, [])
+            } else {
+              (
+                {
+                  ..s,
+                  modal: UsersModal({
+                    ..um,
+                    busy_email: Some(trimmed),
+                    error: None,
+                  }),
+                },
+                [UnbanUser(s.modal_seq, trimmed)],
+              )
+            }
+          }
+          _ => (s, [])
+        }
+      }
+    UserBanUpdated(seq, entry) =>
+      if seq != s.modal_seq {
+        (s, [])
+      } else {
+        match s.modal {
+          UsersModal(um) => {
+            let next_users = upsert_user_entry(um.users, entry)
+            let msg = if entry.banned {
+              "Banned \{entry.email}."
+            } else {
+              "Unbanned \{entry.email}."
+            }
+            (
+              {
+                ..s,
+                modal: UsersModal({
+                  ..um,
+                  users: next_users,
+                  busy_email: None,
+                  ban_email_input: "",
+                  ban_reason_input: "",
+                  error: None,
+                }),
+                toast: Some({ kind: Success, message: msg }),
+              },
+              [],
+            )
+          }
+          _ => (s, [])
+        }
+      }
+    UserBanFailed(seq, err) => {
+      let (base, auth_effs) = reconcile_auth_error_with_effects(s, err)
+      match base.modal {
+        UsersModal(um) if seq == base.modal_seq =>
+          (
+            {
+              ..base,
+              modal: UsersModal({
+                ..um,
+                busy_email: None,
                 error: Some(err.message()),
               }),
             },

@@ -20,6 +20,14 @@ pub impl @json.FromJson for CatalogAgentApplyEnrichmentBody
 pub impl @json.ToJson for CatalogAgentApplyEnrichmentBody
 
 #derive(Compare, Eq, @debug.Debug)
+pub(all) struct CatalogAgentBanUserBody {
+  request : InputBanUserRequest
+}
+pub fn CatalogAgentBanUserBody::to_json(Self) -> @json.Json
+pub impl @json.FromJson for CatalogAgentBanUserBody
+pub impl @json.ToJson for CatalogAgentBanUserBody
+
+#derive(Compare, Eq, @debug.Debug)
 pub(all) struct CatalogAgentConfigureSyncScheduleBody {
   request : InputSyncScheduleRequest
 }
@@ -92,6 +100,14 @@ pub impl @json.FromJson for CatalogAgentSyncUntappdRssBody
 pub impl @json.ToJson for CatalogAgentSyncUntappdRssBody
 
 #derive(Compare, Eq, @debug.Debug)
+pub(all) struct CatalogAgentUnbanUserBody {
+  request : InputUnbanUserRequest
+}
+pub fn CatalogAgentUnbanUserBody::to_json(Self) -> @json.Json
+pub impl @json.FromJson for CatalogAgentUnbanUserBody
+pub impl @json.ToJson for CatalogAgentUnbanUserBody
+
+#derive(Compare, Eq, @debug.Debug)
 pub(all) struct CatalogAgentUpdatePlaceBody {
   patch : InputPlacePatch
 }
@@ -130,6 +146,17 @@ pub impl @json.FromJson for InputApplyEnrichmentRequest
 pub impl @json.ToJson for InputApplyEnrichmentRequest
 
 #derive(Compare, Eq, @debug.Debug)
+pub(all) struct InputAuthClientConfig {
+  auth_mode : String
+  authorize_url : String?
+  token_url : String?
+}
+pub fn InputAuthClientConfig::new(auth_mode~ : String, authorize_url? : String, token_url? : String) -> Self
+pub fn InputAuthClientConfig::to_json(Self) -> @json.Json
+pub impl @json.FromJson for InputAuthClientConfig
+pub impl @json.ToJson for InputAuthClientConfig
+
+#derive(Compare, Eq, @debug.Debug)
 pub(all) struct InputBackupSnapshot {
   deleted_places : Array[InputPlace]
   exported_at : String
@@ -156,6 +183,16 @@ pub fn InputBackupSyncConfig::new(enabled~ : Bool, interval_secs~ : Int32, rss_u
 pub fn InputBackupSyncConfig::to_json(Self) -> @json.Json
 pub impl @json.FromJson for InputBackupSyncConfig
 pub impl @json.ToJson for InputBackupSyncConfig
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct InputBanUserRequest {
+  email : String
+  reason : String?
+}
+pub fn InputBanUserRequest::new(email~ : String, reason? : String) -> Self
+pub fn InputBanUserRequest::to_json(Self) -> @json.Json
+pub impl @json.FromJson for InputBanUserRequest
+pub impl @json.ToJson for InputBanUserRequest
 
 #derive(Compare, Eq, @debug.Debug)
 pub(all) struct InputBeerCheckin {
@@ -445,12 +482,14 @@ pub impl @json.ToJson for InputRestoreReport
 #derive(Compare, Eq, @debug.Debug)
 pub(all) struct InputSessionInfo {
   authenticated : Bool
+  ban_reason : String?
+  banned : Bool
   can_edit : Bool
   email : String?
   name : String?
   picture : String?
 }
-pub fn InputSessionInfo::new(authenticated~ : Bool, can_edit~ : Bool, email? : String, name? : String, picture? : String) -> Self
+pub fn InputSessionInfo::new(authenticated~ : Bool, banned~ : Bool, can_edit~ : Bool, ban_reason? : String, email? : String, name? : String, picture? : String) -> Self
 pub fn InputSessionInfo::to_json(Self) -> @json.Json
 pub impl @json.FromJson for InputSessionInfo
 pub impl @json.ToJson for InputSessionInfo
@@ -523,6 +562,14 @@ pub impl @json.FromJson for InputTownSummary
 pub impl @json.ToJson for InputTownSummary
 
 #derive(Compare, Eq, @debug.Debug)
+pub(all) struct InputUnbanUserRequest {
+  email : String
+}
+pub fn InputUnbanUserRequest::to_json(Self) -> @json.Json
+pub impl @json.FromJson for InputUnbanUserRequest
+pub impl @json.ToJson for InputUnbanUserRequest
+
+#derive(Compare, Eq, @debug.Debug)
 pub(all) struct InputUntappdCsvRequest {
   csv_text : String
 }
@@ -538,6 +585,25 @@ pub fn InputUntappdRssRequest::new(rss_url? : String) -> Self
 pub fn InputUntappdRssRequest::to_json(Self) -> @json.Json
 pub impl @json.FromJson for InputUntappdRssRequest
 pub impl @json.ToJson for InputUntappdRssRequest
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct InputUserListEntry {
+  ban_reason : String?
+  banned : Bool
+  banned_at : String?
+  banned_by : String?
+  email : String
+  first_seen_at : String
+  is_admin : Bool
+  last_seen_at : String
+  login_count : Int32
+  name : String?
+  picture : String?
+}
+pub fn InputUserListEntry::new(banned~ : Bool, email~ : String, first_seen_at~ : String, is_admin~ : Bool, last_seen_at~ : String, login_count~ : Int32, ban_reason? : String, banned_at? : String, banned_by? : String, name? : String, picture? : String) -> Self
+pub fn InputUserListEntry::to_json(Self) -> @json.Json
+pub impl @json.FromJson for InputUserListEntry
+pub impl @json.ToJson for InputUserListEntry
 
 #derive(Compare, Eq, @debug.Debug)
 pub(all) enum OutputApiError {
@@ -559,6 +625,17 @@ pub fn OutputApplyEnrichmentRequest::new(selected_fields? : Array[String]) -> Se
 pub fn OutputApplyEnrichmentRequest::to_json(Self) -> @json.Json
 pub impl @json.FromJson for OutputApplyEnrichmentRequest
 pub impl @json.ToJson for OutputApplyEnrichmentRequest
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct OutputAuthClientConfig {
+  auth_mode : String
+  authorize_url : String?
+  token_url : String?
+}
+pub fn OutputAuthClientConfig::new(auth_mode~ : String, authorize_url? : String, token_url? : String) -> Self
+pub fn OutputAuthClientConfig::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OutputAuthClientConfig
+pub impl @json.ToJson for OutputAuthClientConfig
 
 #derive(Compare, Eq, @debug.Debug)
 pub(all) struct OutputBackupSnapshot {
@@ -587,6 +664,16 @@ pub fn OutputBackupSyncConfig::new(enabled~ : Bool, interval_secs~ : Int32, rss_
 pub fn OutputBackupSyncConfig::to_json(Self) -> @json.Json
 pub impl @json.FromJson for OutputBackupSyncConfig
 pub impl @json.ToJson for OutputBackupSyncConfig
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct OutputBanUserRequest {
+  email : String
+  reason : String?
+}
+pub fn OutputBanUserRequest::new(email~ : String, reason? : String) -> Self
+pub fn OutputBanUserRequest::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OutputBanUserRequest
+pub impl @json.ToJson for OutputBanUserRequest
 
 #derive(Compare, Eq, @debug.Debug)
 pub(all) struct OutputBeerCheckin {
@@ -876,12 +963,14 @@ pub impl @json.ToJson for OutputRestoreReport
 #derive(Compare, Eq, @debug.Debug)
 pub(all) struct OutputSessionInfo {
   authenticated : Bool
+  ban_reason : String?
+  banned : Bool
   can_edit : Bool
   email : String?
   name : String?
   picture : String?
 }
-pub fn OutputSessionInfo::new(authenticated~ : Bool, can_edit~ : Bool, email? : String, name? : String, picture? : String) -> Self
+pub fn OutputSessionInfo::new(authenticated~ : Bool, banned~ : Bool, can_edit~ : Bool, ban_reason? : String, email? : String, name? : String, picture? : String) -> Self
 pub fn OutputSessionInfo::to_json(Self) -> @json.Json
 pub impl @json.FromJson for OutputSessionInfo
 pub impl @json.ToJson for OutputSessionInfo
@@ -954,6 +1043,14 @@ pub impl @json.FromJson for OutputTownSummary
 pub impl @json.ToJson for OutputTownSummary
 
 #derive(Compare, Eq, @debug.Debug)
+pub(all) struct OutputUnbanUserRequest {
+  email : String
+}
+pub fn OutputUnbanUserRequest::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OutputUnbanUserRequest
+pub impl @json.ToJson for OutputUnbanUserRequest
+
+#derive(Compare, Eq, @debug.Debug)
 pub(all) struct OutputUntappdCsvRequest {
   csv_text : String
 }
@@ -969,6 +1066,25 @@ pub fn OutputUntappdRssRequest::new(rss_url? : String) -> Self
 pub fn OutputUntappdRssRequest::to_json(Self) -> @json.Json
 pub impl @json.FromJson for OutputUntappdRssRequest
 pub impl @json.ToJson for OutputUntappdRssRequest
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct OutputUserListEntry {
+  ban_reason : String?
+  banned : Bool
+  banned_at : String?
+  banned_by : String?
+  email : String
+  first_seen_at : String
+  is_admin : Bool
+  last_seen_at : String
+  login_count : Int32
+  name : String?
+  picture : String?
+}
+pub fn OutputUserListEntry::new(banned~ : Bool, email~ : String, first_seen_at~ : String, is_admin~ : Bool, last_seen_at~ : String, login_count~ : Int32, ban_reason? : String, banned_at? : String, banned_by? : String, name? : String, picture? : String) -> Self
+pub fn OutputUserListEntry::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OutputUserListEntry
+pub impl @json.ToJson for OutputUserListEntry
 
 // Type aliases
 

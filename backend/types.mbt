@@ -313,6 +313,17 @@ pub(all) struct CountrySummary {
 }
 
 ///|
+/// Public authentication mode metadata served by `GET /auth/config` so the SPA
+/// knows whether to run OAuth2 PKCE, cookie redirect, or local `X-Test-Auth`.
+#derive.golem_schema
+#derive(Debug, Eq, ToJson, FromJson)
+pub(all) struct AuthClientConfig {
+  auth_mode : String
+  authorize_url : String?
+  token_url : String?
+}
+
+///|
 /// Authenticated caller session returned by `GET /api/auth/me`.
 #derive.golem_schema
 #derive(Debug, Eq, ToJson, FromJson)
@@ -322,6 +333,71 @@ pub(all) struct SessionInfo {
   name : String?
   picture : String?
   can_edit : Bool
+  banned : Bool
+  ban_reason : String?
+}
+
+///|
+/// Durable user record stored inside `UserDirectoryAgent`.
+#derive.golem_schema
+#derive(Debug, Eq, ToJson, FromJson)
+pub(all) struct UserRecord {
+  email : String
+  name : String?
+  picture : String?
+  first_seen_at : String
+  last_seen_at : String
+  login_count : Int32
+  banned : Bool
+  banned_at : String?
+  banned_by : String?
+  ban_reason : String?
+}
+
+///|
+/// Admin-facing user entry returned by `GET /api/admin/users` and ban/unban endpoints.
+#derive.golem_schema
+#derive(Debug, Eq, ToJson, FromJson)
+pub(all) struct UserListEntry {
+  email : String
+  name : String?
+  picture : String?
+  first_seen_at : String
+  last_seen_at : String
+  login_count : Int32
+  is_admin : Bool
+  banned : Bool
+  banned_at : String?
+  banned_by : String?
+  ban_reason : String?
+}
+
+///|
+/// Internal result returned by `UserDirectoryAgent::record_and_check_user`.
+#derive.golem_schema
+#derive(Debug, Eq, ToJson, FromJson)
+pub(all) struct UserAccessCheck {
+  allowed : Bool
+  banned : Bool
+  ban_reason : String?
+  record : UserRecord
+}
+
+///|
+/// Request payload for `POST /api/admin/users/ban`.
+#derive.golem_schema
+#derive(Debug, Eq, ToJson, FromJson)
+pub(all) struct BanUserRequest {
+  email : String
+  reason : String?
+}
+
+///|
+/// Request payload for `POST /api/admin/users/unban`.
+#derive.golem_schema
+#derive(Debug, Eq, ToJson, FromJson)
+pub(all) struct UnbanUserRequest {
+  email : String
 }
 
 ///|

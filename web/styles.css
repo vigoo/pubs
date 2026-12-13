@@ -1762,6 +1762,162 @@ body.detail-open .maplibregl-ctrl-bottom-right {
   flex-shrink: 0;
 }
 
+/* ---------- Full-Viewport Auth & Access Gate ---------- */
+.auth-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  pointer-events: auto;
+  background:
+    radial-gradient(circle at 20% 20%, rgba(245, 158, 11, 0.14), transparent 45%),
+    radial-gradient(circle at 80% 80%, rgba(20, 184, 166, 0.12), transparent 45%),
+    #0b0e14;
+}
+
+.auth-gate-card {
+  width: min(420px, 100%);
+  background: var(--bg-panel-solid);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  padding: 28px 24px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.auth-gate-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.auth-gate-title {
+  margin: 0;
+  font-family: "Space Grotesk", "Inter", sans-serif;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+
+.auth-gate-sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--amber);
+  font-weight: 500;
+}
+
+.auth-gate-heading {
+  margin: 0 0 6px;
+  font-family: "Space Grotesk", "Inter", sans-serif;
+  font-size: 17px;
+  font-weight: 700;
+  color: #fecaca;
+}
+
+.auth-gate-copy {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.auth-gate-status {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.auth-gate-banned {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: rgba(127, 29, 29, 0.35);
+  border: 1px solid rgba(248, 113, 113, 0.5);
+}
+
+.auth-gate-reason {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  color: #fecaca;
+}
+
+.auth-gate-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.auth-gate-btn {
+  width: 100%;
+  justify-content: center;
+  min-height: 42px;
+  font-size: 13.5px;
+}
+
+/* ---------- Admin Users & Access Control Modal ---------- */
+.user-ban-form {
+  padding-top: 0;
+  border-top: none;
+}
+
+.user-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+}
+
+.user-row-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.user-email {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+.user-ban-note {
+  font-size: 11.5px;
+  color: #fca5a5;
+  margin-top: 4px;
+}
+
+.user-row-action {
+  flex-shrink: 0;
+}
+
+.badge-admin {
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  color: #fcd34d;
+}
+
+.badge-reader {
+  background: rgba(20, 184, 166, 0.16);
+  border: 1px solid rgba(20, 184, 166, 0.5);
+  color: #5eead4;
+}
+
+.badge-banned {
+  background: rgba(127, 29, 29, 0.55);
+  border: 1px solid rgba(248, 113, 113, 0.65);
+  color: #fecaca;
+}
+
 /* Mobile responsiveness */
 @media (max-width: 860px) {
   .maplibregl-ctrl-bottom-left {

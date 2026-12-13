@@ -10,6 +10,8 @@ import {
 // Values
 pub fn view_active_modal(@state.AppState, @cmd.Emit[@state.Msg]) -> @html.Html
 
+pub fn view_auth_gate(@state.AppState, @cmd.Emit[@state.Msg]) -> @html.Html
+
 pub fn view_detail_panel(@state.AppState, @cmd.Emit[@state.Msg]) -> @html.Html
 
 pub fn view_map_banner(String?, @cmd.Emit[@state.Msg]) -> @html.Html

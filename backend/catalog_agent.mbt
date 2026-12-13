@@ -36,7 +36,7 @@ priv struct CatalogSnapshotV2 {
 ///   `CatalogAgent` -> `PubAgent` -> `TownAgent` -> `CountryAgent` -> read-model projection.
 #derive.agent(snapshotting="every_n(25)")
 #derive.mount("/api")
-#derive.mount_auth(false)
+#derive.mount_auth(true)
 pub struct CatalogAgent {
   priv allowed_editor_emails : Array[String]
   priv places : Map[String, Place]
@@ -44,6 +44,9 @@ pub struct CatalogAgent {
   priv deleted_places : Map[String, Place]
   priv hydration : HydrationQueue
   priv mut next_manual_seq : Int
+  priv mut users_synced : Bool
+  priv known_users : Map[String, Bool]
+  priv banned_emails : Map[String, String]
 }
 
 ///|
@@ -55,6 +58,9 @@ fn CatalogAgent::new(config : @config.Config[CatalogConfig]) -> CatalogAgent {
     deleted_places: Map([]),
     hydration: HydrationQueue::new(),
     next_manual_seq: 1,
+    users_synced: false,
+    known_users: Map([]),
+    banned_emails: Map([]),
   }
 }
 
@@ -116,6 +122,9 @@ pub fn CatalogAgent::load_snapshot(
         deleted_places: Map([]),
         hydration: HydrationQueue::new(),
         next_manual_seq: snap.next_manual_seq,
+        users_synced: false,
+        known_users: Map([]),
+        banned_emails: Map([]),
       }
     }
     2 => {
@@ -136,6 +145,9 @@ pub fn CatalogAgent::load_snapshot(
           snap.hydration_generation,
         ),
         next_manual_seq: snap.next_manual_seq,
+        users_synced: false,
+        known_users: Map([]),
+        banned_emails: Map([]),
       }
     }
     other => return Err("Unsupported CatalogAgent snapshot version: \{other}")
@@ -169,14 +181,20 @@ fn CatalogAgent::clear_colliding_name_tombstones(
   self.tombstones.clear_colliding_name_keys(p)
 }
 
-// ---------- Public Read-Only Endpoints (cached + HTTP Cache-Control/ETag + MCP Resources) ----------
+// ---------- Authenticated Read-Only Endpoints (Login Required + Ban Enforced) ----------
 
 ///|
-/// Return the full list of active craft beer places, rock clubs, and pubs.
-#derive.read_only
+/// Return the full list of active craft beer places, rock clubs, and pubs (requires login).
 #derive.prompt_hint("Fetch the complete catalog of active craft beer pubs, rock clubs, and bars")
 #derive.endpoint(get="/catalog")
-pub fn CatalogAgent::get_catalog(self : Self) -> Array[Place] {
+pub async fn CatalogAgent::get_catalog(
+  self : Self,
+  principal : @common.Principal,
+) -> Result[Array[Place], ApiError] {
+  match self.require_reader(principal) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
   let out : Array[Place] = []
   for _, p in self.places {
     if is_active_place(p) {
@@ -190,15 +208,21 @@ pub fn CatalogAgent::get_catalog(self : Self) -> Array[Place] {
       a.name.compare(b.name)
     }
   })
-  out
+  Ok(out)
 }
 
 ///|
-/// List all countries represented in the catalog with active pub and town counts.
-#derive.read_only
+/// List all countries represented in the catalog with active pub and town counts (requires login).
 #derive.prompt_hint("List countries in the Pubs catalog with pub and town counts")
 #derive.endpoint(get="/countries")
-pub fn CatalogAgent::list_countries(self : Self) -> Array[CountrySummary] {
+pub async fn CatalogAgent::list_countries(
+  self : Self,
+  principal : @common.Principal,
+) -> Result[Array[CountrySummary], ApiError] {
+  match self.require_reader(principal) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
   let names : Map[String, String] = Map([])
   let pub_counts : Map[String, Int] = Map([])
   let town_sets : Map[String, Map[String, Bool]] = Map([])
@@ -243,18 +267,22 @@ pub fn CatalogAgent::list_countries(self : Self) -> Array[CountrySummary] {
       a.name.compare(b.name)
     }
   })
-  out
+  Ok(out)
 }
 
 ///|
-/// List towns inside a country from the materialized read-model (zero RPC, cached, DoS-safe).
-#derive.read_only
+/// List towns inside a country from the materialized read-model (requires login).
 #derive.prompt_hint("List towns and venue counts inside a specific country key (e.g. italy)")
 #derive.endpoint(get="/countries/{country_key}/towns")
-pub fn CatalogAgent::get_country_towns(
+pub async fn CatalogAgent::get_country_towns(
   self : Self,
   country_key : String,
-) -> Array[TownSummary] {
+  principal : @common.Principal,
+) -> Result[Array[TownSummary], ApiError] {
+  match self.require_reader(principal) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
   let target_ck = slug_key(country_key)
   let names : Map[String, String] = Map([])
   let total : Map[String, Int] = Map([])
@@ -295,19 +323,23 @@ pub fn CatalogAgent::get_country_towns(
       a.name.compare(b.name)
     }
   })
-  out
+  Ok(out)
 }
 
 ///|
-/// List pub summaries inside a specific `(country_key, town_key)` from the materialized read-model.
-#derive.read_only
+/// List pub summaries inside a specific `(country_key, town_key)` (requires login).
 #derive.prompt_hint("List craft beer pubs and rock clubs in a specific country and town")
 #derive.endpoint(get="/countries/{country_key}/towns/{town_key}/pubs")
-pub fn CatalogAgent::get_town_pubs(
+pub async fn CatalogAgent::get_town_pubs(
   self : Self,
   country_key : String,
   town_key : String,
-) -> Array[PubSummary] {
+  principal : @common.Principal,
+) -> Result[Array[PubSummary], ApiError] {
+  match self.require_reader(principal) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
   let target_ck = slug_key(country_key)
   let target_tk = slug_key(town_key)
   let out : Array[PubSummary] = []
@@ -326,20 +358,24 @@ pub fn CatalogAgent::get_town_pubs(
       a.name.compare(b.name)
     }
   })
-  out
+  Ok(out)
 }
 
 ///|
-/// Search venues by free-text query, optional category (`craft_beer`, `rock_club`, `pub_bar`, `other`), and optional country.
-#derive.read_only
+/// Search venues by free-text query, optional category, and optional country (requires login).
 #derive.prompt_hint("Search craft beer pubs and rock clubs by name, city, country, beer, or notes")
 #derive.endpoint(get="/search?q={query}&category={category}&country={country}")
-pub fn CatalogAgent::search_places(
+pub async fn CatalogAgent::search_places(
   self : Self,
   query : String?,
   category : String?,
   country : String?,
-) -> Array[Place] {
+  principal : @common.Principal,
+) -> Result[Array[Place], ApiError] {
+  match self.require_reader(principal) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
   let q_lower = match query {
     Some(q) => q.trim().to_owned().to_lower()
     None => ""
@@ -353,7 +389,7 @@ pub fn CatalogAgent::search_places(
         match PlaceCategory::from_wire(t) {
           Some(parsed) => Some(parsed)
           // Unrecognized non-empty category yields empty result rather than returning entire catalog
-          None => return []
+          None => return Ok([])
         }
       }
     }
@@ -361,8 +397,8 @@ pub fn CatalogAgent::search_places(
   }
   let country_filter = match country {
     Some(c) => {
-      let t = c.trim().to_owned().to_lower()
-      if t.is_empty() { None } else { Some((t, slug_key(t))) }
+      let t = c.trim().to_owned()
+      if t.is_empty() { None } else { Some((t.to_lower(), slug_key(t))) }
     }
     None => None
   }
@@ -408,33 +444,40 @@ pub fn CatalogAgent::search_places(
       a.name.compare(b.name)
     }
   })
-  out
+  Ok(out)
 }
 
 ///|
-/// Get full details for a single active venue by ID.
-#derive.read_only
+/// Get full details for a single active venue by ID (requires login).
 #derive.prompt_hint("Get full details, beers, blog mentions, and metadata for a venue by ID")
 #derive.endpoint(get="/places/{id}")
-pub fn CatalogAgent::get_place(self : Self, id : String) -> Place? {
+pub async fn CatalogAgent::get_place(
+  self : Self,
+  id : String,
+  principal : @common.Principal,
+) -> Result[Place?, ApiError] {
+  match self.require_reader(principal) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
   match self.places.get(id) {
-    Some(p) if is_active_place(p) => Some(p)
-    _ => None
+    Some(p) if is_active_place(p) => Ok(Some(p))
+    _ => Ok(None)
   }
 }
 
 // ---------- Auth Endpoints ----------
 
 ///|
-/// Return current authenticated session identity and whether the user is an allowlisted editor.
-/// Note: Returns HTTP 401 when unauthenticated (`endpoint_auth(true)`).
-#derive.read_only(cache="no_cache")
+/// Return current authenticated session identity, record the login in `UserDirectoryAgent`,
+/// and report whether the user is an admin (`can_edit`) or banned (`banned`).
+/// Returns HTTP 401 when unauthenticated (`mount_auth(true)`).
 #derive.endpoint(get="/auth/me")
 #derive.endpoint_auth(true)
-pub fn CatalogAgent::auth_me(
+pub async fn CatalogAgent::auth_me(
   self : Self,
   principal : @common.Principal,
-) -> SessionInfo {
-  session_from_principal(principal, self.allowed_editor_emails)
+) -> Result[SessionInfo, ApiError] {
+  self.authorize_reader(principal, count_login=true)
 }
 

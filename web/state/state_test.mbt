@@ -54,19 +54,82 @@ fn sample_snapshot() -> @domain.CatalogSnapshot {
 }
 
 ///|
-test "init decouples InitMap + LoadCatalog + LoadSession, rejects stale request_id, and supports RetryLoadCatalog" {
+fn sample_editor_session() -> @domain.SessionInfo {
+  {
+    authenticated: true,
+    email: Some("editor@local.test"),
+    name: Some("Local Editor"),
+    picture: None,
+    can_edit: true,
+    banned: false,
+    ban_reason: None,
+  }
+}
+
+///|
+fn sample_reader_session() -> @domain.SessionInfo {
+  {
+    authenticated: true,
+    email: Some("guest@local.test"),
+    name: Some("Local Reader"),
+    picture: None,
+    can_edit: false,
+    banned: false,
+    ban_reason: None,
+  }
+}
+
+///|
+fn boot_authenticated_state(
+  session : @domain.SessionInfo,
+  is_localhost~ : Bool = false,
+) -> @state.AppState {
+  let (s0, _) = @state.init_state(is_localhost~)
+  let (s1, _) = @state.update(s0, PkceCallbackDone(true, ""))
+  let (s2, _) = @state.update(s1, SessionLoaded(1, session))
+  s2
+}
+
+///|
+test "init gates catalog & map behind PKCE callback + authenticated session, rejects stale request_id, and supports RetryLoadCatalog" {
   let (s0, e0) = @state.init_state()
-  assert_eq(e0, [InitMap(Dark), LoadCatalog(1), LoadSession(1)])
+  assert_eq(e0, [CompletePkceCallback])
+  assert_eq(s0.session_checked, false)
+  assert_eq(s0.map_initialized, false)
   assert_eq(s0.load_state, Loading)
+  // After PKCE callback check succeeds, probes session without loading catalog yet
+  let (s_cb, e_cb) = @state.update(s0, PkceCallbackDone(true, ""))
+  assert_eq(e_cb, [LoadSession(1)])
+  assert_eq(s_cb.map_initialized, false)
+  // Anonymous session stays on login gate with zero catalog/map initialization
+  let (s_anon, e_anon) = @state.update(
+    s_cb,
+    SessionLoaded(1, @domain.SessionInfo::anonymous()),
+  )
+  assert_eq(s_anon.session_checked, true)
+  assert_eq(s_anon.map_initialized, false)
+  assert_false(e_anon.any(fn(eff) { eff is InitMap(_) || eff is LoadCatalog(_) }))
+  // Authenticated reader session unlocks InitMap + LoadCatalog
+  let (s_authed, e_authed) = @state.update(
+    s_cb,
+    SessionLoaded(1, sample_reader_session()),
+  )
+  assert_eq(s_authed.session_checked, true)
+  assert_eq(s_authed.map_initialized, true)
+  assert_eq(s_authed.load_request_id, 1)
+  assert_eq(e_authed, [InitMap(Dark), LoadCatalog(1)])
   // Stale request ID is ignored
   let (s_stale, e_stale) = @state.update(
-    s0,
+    s_authed,
     CatalogLoaded(99, sample_snapshot()),
   )
   assert_eq(s_stale.load_state, Loading)
   assert_eq(e_stale, [])
   // Failure + retry increments request_id cleanly
-  let (s_fail, _) = @state.update(s0, CatalogLoadFailed(1, Network("offline")))
+  let (s_fail, _) = @state.update(
+    s_authed,
+    CatalogLoadFailed(1, Network("offline")),
+  )
   assert_true(s_fail.load_state is Failed(Network(_)))
   let (s_retry, e_retry) = @state.update(s_fail, RetryLoadCatalog)
   assert_eq(s_retry.load_state, Loading)
@@ -81,7 +144,7 @@ test "init decouples InitMap + LoadCatalog + LoadSession, rejects stale request_
 
 ///|
 test "SelectCountry, SelectTown, SetCategory relaxation, and coord-less ResetMapView fallback" {
-  let (s0, _) = @state.init_state()
+  let s0 = boot_authenticated_state(sample_reader_session())
   let (s1, _) = @state.update(s0, CatalogLoaded(1, sample_snapshot()))
   // Drill into Inverness
   let (s2, _) = @state.update(s1, SelectTown("United Kingdom", "Inverness"))
@@ -102,7 +165,7 @@ test "SelectCountry, SelectTown, SetCategory relaxation, and coord-less ResetMap
 
 ///|
 test "SelectPlace guards hidden places, closes on Escape/ToggleMobileSidebar, and reconciles on reload" {
-  let (s0, _) = @state.init_state()
+  let s0 = boot_authenticated_state(sample_reader_session())
   let (s1, _) = @state.update(s0, CatalogLoaded(1, sample_snapshot()))
   let (s2, e2) = @state.update(s1, SelectPlace("p1"))
   assert_eq(s2.detail, Viewing("p1"))
@@ -152,16 +215,8 @@ test "SetMapStyle allows retry after MapError and clears error banner" {
 
 ///|
 test "Editor session unlocks editing, PickCoord populates form, and SubmitEditPlace builds minimal patch" {
-  let (s0, _) = @state.init_state(is_localhost=true)
-  let (s1, _) = @state.update(s0, CatalogLoaded(1, sample_snapshot()))
-  let editor_sess : @domain.SessionInfo = {
-    authenticated: true,
-    email: Some("editor@local.test"),
-    name: Some("Local Editor"),
-    picture: None,
-    can_edit: true,
-  }
-  let (s2, _) = @state.update(s1, SessionLoaded(1, editor_sess))
+  let s1 = boot_authenticated_state(sample_editor_session(), is_localhost=true)
+  let (s2, _) = @state.update(s1, CatalogLoaded(1, sample_snapshot()))
   assert_true(s2.capabilities.can_edit)
   let (s3, e3) = @state.update(s2, SelectPlace("p1"))
   assert_true(e3.contains(LoadPendingEnrichment("p1", 1)))
@@ -196,16 +251,8 @@ test "Editor session unlocks editing, PickCoord populates form, and SubmitEditPl
 
 ///|
 test "Delete removes place from snapshot and RestoreTombstone brings it back" {
-  let (s0, _) = @state.init_state()
-  let (s1, _) = @state.update(s0, CatalogLoaded(1, sample_snapshot()))
-  let editor_sess : @domain.SessionInfo = {
-    authenticated: true,
-    email: Some("editor@local.test"),
-    name: None,
-    picture: None,
-    can_edit: true,
-  }
-  let (s2, _) = @state.update(s1, SessionLoaded(1, editor_sess))
+  let s1 = boot_authenticated_state(sample_editor_session())
+  let (s2, _) = @state.update(s1, CatalogLoaded(1, sample_snapshot()))
   let (s3, _) = @state.update(s2, SelectPlace("p1"))
   let (s4, _) = @state.update(s3, RequestDeletePlace("p1"))
   assert_eq(s4.confirm_delete_id, Some("p1"))
@@ -235,15 +282,7 @@ test "Delete removes place from snapshot and RestoreTombstone brings it back" {
 
 ///|
 test "Quick-Add manual flow, Sync CSV/RSS flows, and stale modal response rejection" {
-  let (s0, _) = @state.init_state()
-  let editor_sess : @domain.SessionInfo = {
-    authenticated: true,
-    email: Some("editor@local.test"),
-    name: None,
-    picture: None,
-    can_edit: true,
-  }
-  let (s1, _) = @state.update(s0, SessionLoaded(1, editor_sess))
+  let s1 = boot_authenticated_state(sample_editor_session())
   let (s2, _) = @state.update(s1, OpenQuickAddModal)
   let (s3, _) = @state.update(s2, QuickAddSetQuery("Piano B"))
   let (s4, _) = @state.update(s3, QuickAddSwitchManual)
@@ -282,14 +321,7 @@ test "Backup & Restore modal enforces editor gating, ReplaceAll confirmation, an
   assert_eq(s_anon.modal, NoModal)
   assert_eq(e_anon, [])
   // Sign in as allowlisted editor
-  let editor_sess : @domain.SessionInfo = {
-    authenticated: true,
-    email: Some("editor@local.test"),
-    name: Some("Local Editor"),
-    picture: None,
-    can_edit: true,
-  }
-  let (s1, _) = @state.update(s0, SessionLoaded(1, editor_sess))
+  let s1 = boot_authenticated_state(sample_editor_session())
   let (s2, e2) = @state.update(s1, OpenBackupModal)
   assert_true(s2.modal is BackupModal(_))
   assert_true(e2.contains(FocusModalDialog))
@@ -363,16 +395,8 @@ test "Backup & Restore modal enforces editor gating, ReplaceAll confirmation, an
 
 ///|
 test "AI enrichment per-field checkboxes default to all proposed fields, toggle, clear/all, and recover on Conflict" {
-  let (s0, _) = @state.init_state()
-  let (s1, _) = @state.update(s0, CatalogLoaded(1, sample_snapshot()))
-  let editor_sess : @domain.SessionInfo = {
-    authenticated: true,
-    email: Some("editor@local.test"),
-    name: Some("Local Editor"),
-    picture: None,
-    can_edit: true,
-  }
-  let (s2, _) = @state.update(s1, SessionLoaded(1, editor_sess))
+  let s1 = boot_authenticated_state(sample_editor_session())
+  let (s2, _) = @state.update(s1, CatalogLoaded(1, sample_snapshot()))
   let (s3, _) = @state.update(s2, SelectPlace("p1"))
   let prop : @domain.EnrichmentProposal = {
     job_id: "job-1",
@@ -434,20 +458,121 @@ test "AI enrichment per-field checkboxes default to all proposed fields, toggle,
 }
 
 ///|
-test "StartLogin probes local auth on localhost and navigates directly on non-localhost" {
-  // Production: immediate OIDC navigation
+test "StartLogin dispatches StartAuthLogin, SignOut wipes private state & map, and banned session blocks catalog" {
+  // StartLogin always dispatches StartAuthLogin (auto-detects PKCE vs local_test via /auth/config)
   let (s_prod, _) = @state.init_state(is_localhost=false)
   let (_, e_prod) = @state.update(s_prod, StartLogin)
-  assert_eq(e_prod, [NavigateSameOrigin("/auth/login")])
-  // Localhost: probes /auth/login first
+  assert_eq(e_prod, [StartAuthLogin])
+  // Localhost AuthLoginResult("local_test") sets local admin test auth and probes session
   let (s_loc, _) = @state.init_state(is_localhost=true)
-  let (_, e_probe) = @state.update(s_loc, StartLogin)
-  assert_eq(e_probe, [ProbeLocalLogin])
-  // When local Golem uses testSessionHeaderName (no OIDC redirect), activates X-Test-Auth
-  let (s_test, e_test) = @state.update(s_loc, LocalLoginProbed(false))
-  assert_eq(s_test.session_request_id, 2)
-  assert_eq(e_test, [SetLocalTestAuth(true), LoadSession(2)])
-  // When local Golem has an OIDC securityScheme configured, redirects to /auth/login
-  let (_, e_oidc) = @state.update(s_loc, LocalLoginProbed(true))
-  assert_eq(e_oidc, [NavigateSameOrigin("/auth/login")])
+  let (s_loc_auth, e_loc_auth) = @state.update(
+    s_loc,
+    AuthLoginResult("local_test", ""),
+  )
+  assert_eq(s_loc_auth.session_request_id, 1)
+  assert_eq(
+    e_loc_auth,
+    [SetLocalTestAuthUser("editor@local.test", "Local Admin"), LoadSession(1)],
+  )
+  // Banned session wipes catalog, destroys map, and revokes capabilities
+  let s_loaded_base = boot_authenticated_state(sample_reader_session())
+  let (s_loaded, _) = @state.update(
+    s_loaded_base,
+    CatalogLoaded(1, sample_snapshot()),
+  )
+  assert_eq(s_loaded.catalog.places.length(), 3)
+  assert_eq(s_loaded.map_initialized, true)
+  let banned_sess : @domain.SessionInfo = {
+    authenticated: true,
+    email: Some("guest@local.test"),
+    name: Some("Local Reader"),
+    picture: None,
+    can_edit: false,
+    banned: true,
+    ban_reason: Some("Spam"),
+  }
+  let (s_banned, e_banned) = @state.update(
+    s_loaded,
+    SessionLoaded(1, banned_sess),
+  )
+  assert_eq(s_banned.session.banned, true)
+  assert_eq(s_banned.catalog.places.length(), 0)
+  assert_eq(s_banned.map_initialized, false)
+  assert_true(e_banned.contains(DestroyMap))
+  // SignOut works on both production and localhost: clears token, wipes catalog, destroys map
+  let (s_out, e_out) = @state.update(s_loaded, SignOut)
+  assert_eq(s_out.session.authenticated, false)
+  assert_eq(s_out.catalog.places.length(), 0)
+  assert_eq(s_out.map_initialized, false)
+  assert_true(e_out.contains(ClearAuthSession))
+  assert_true(e_out.contains(DestroyMap))
+}
+
+///|
+test "Admin Users modal loads users, validates ban input, and updates ban/unban state" {
+  // Non-admin reader cannot open Users modal
+  let s_reader = boot_authenticated_state(sample_reader_session())
+  let (s_r2, e_r2) = @state.update(s_reader, OpenUsersModal)
+  assert_eq(s_r2.modal, NoModal)
+  assert_eq(e_r2, [])
+  // Admin opens Users modal -> emits LoadUsers(1)
+  let s_admin = boot_authenticated_state(sample_editor_session())
+  let (s1, e1) = @state.update(s_admin, OpenUsersModal)
+  assert_true(s1.modal is UsersModal(_))
+  assert_true(e1.contains(LoadUsers(1)))
+  let u_reader : @domain.UserListEntry = {
+    email: "guest@local.test",
+    name: Some("Local Reader"),
+    picture: None,
+    first_seen_at: "2026-12-13T10:00:00Z",
+    last_seen_at: "2026-12-13T10:05:00Z",
+    login_count: 2,
+    is_admin: false,
+    banned: false,
+    banned_at: None,
+    banned_by: None,
+    ban_reason: None,
+  }
+  let (s2, _) = @state.update(s1, UsersLoaded(1, [u_reader]))
+  // Invalid email rejected locally
+  let (s_bad, e_bad) = @state.update(s2, SubmitBanUser("not-an-email", None))
+  assert_eq(e_bad, [])
+  assert_true(
+    match s_bad.modal {
+      UsersModal(um) => um.error is Some(_)
+      _ => false
+    },
+  )
+  // Valid ban emits BanUser(1, email, reason) and marks busy_email
+  let (s3, e3) = @state.update(
+    s2,
+    SubmitBanUser("guest@local.test", Some("Abuse")),
+  )
+  assert_eq(e3, [BanUser(1, "guest@local.test", Some("Abuse"))])
+  assert_true(s3.is_modal_busy())
+  let u_banned : @domain.UserListEntry = {
+    ..u_reader,
+    banned: true,
+    banned_at: Some("2026-12-13T11:00:00Z"),
+    banned_by: Some("editor@local.test"),
+    ban_reason: Some("Abuse"),
+  }
+  let (s4, _) = @state.update(s3, UserBanUpdated(1, u_banned))
+  assert_false(s4.is_modal_busy())
+  assert_true(
+    match s4.modal {
+      UsersModal(um) => um.users.length() == 1 && um.users[0].banned
+      _ => false
+    },
+  )
+  // Unban flow
+  let (s5, e5) = @state.update(s4, SubmitUnbanUser("guest@local.test"))
+  assert_eq(e5, [UnbanUser(1, "guest@local.test")])
+  let (s6, _) = @state.update(s5, UserBanUpdated(1, u_reader))
+  assert_true(
+    match s6.modal {
+      UsersModal(um) => um.users.length() == 1 && !um.users[0].banned
+      _ => false
+    },
+  )
 }

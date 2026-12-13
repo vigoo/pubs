@@ -489,6 +489,8 @@ pub(all) struct SessionInfo {
   name : String?
   picture : String?
   can_edit : Bool
+  banned : Bool
+  ban_reason : String?
 }
 
 ///|
@@ -499,7 +501,26 @@ pub fn SessionInfo::anonymous() -> SessionInfo {
     name: None,
     picture: None,
     can_edit: false,
+    banned: false,
+    ban_reason: None,
   }
+}
+
+///|
+/// Admin-facing user entry returned by `GET /api/admin/users` and ban/unban endpoints.
+#derive(Debug, Eq, ToJson, FromJson)
+pub(all) struct UserListEntry {
+  email : String
+  name : String?
+  picture : String?
+  first_seen_at : String
+  last_seen_at : String
+  login_count : Int32
+  is_admin : Bool
+  banned : Bool
+  banned_at : String?
+  banned_by : String?
+  ban_reason : String?
 }
 
 ///|
@@ -723,7 +744,7 @@ pub fn RepoCapabilities::editor() -> RepoCapabilities {
 
 ///|
 pub fn RepoCapabilities::from_session(session : SessionInfo) -> RepoCapabilities {
-  if session.authenticated && session.can_edit {
+  if session.authenticated && session.can_edit && !session.banned {
     RepoCapabilities::editor()
   } else {
     RepoCapabilities::read_only()
