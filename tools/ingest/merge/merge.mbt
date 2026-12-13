@@ -1,33 +1,85 @@
 ///|
 let strong_brewery_stems : Array[String] = [
   "brewery", "brewhouse", "brewpub", "brewing", "sorfozde", "taproom", "taphouse",
-  "alehouse", "brauerei", "brauhaus", "pivovar", "biergarten",
+  "alehouse", "brauerei", "brauhaus", "pivovar", "browar", "biergarten",
+  "multitap",
 ]
 
 ///|
-let rock_words : Array[String] = ["rock", "metal", "punk", "rockbar", "rockpub"]
+let strong_craft_stems : Array[String] = [
+  "sormuvhaz", "sorhaz", "serhaz", "brewdog", "mikkeller", "cerveceria", "birrificio",
+  "beergeek", "beerpoint", "beershop", "csakajosor", "onlygoodbeer", "indiebeer",
+  "hopaholic", "hopfanatic", "beerosag", "piwiarnia", "sorbisztro", "rizmajer",
+]
+
+///|
+let strong_craft_phrases : Array[String] = [
+  "craft beer", "craft bar", "beer bar", "beer shop", "beer house", "beer point",
+  "beer spot", "beer people", "beer brothers", "tap house", "top hops", "world of beer",
+  "biere academy", "kezmuves sorozo", "kezmuves pub", "quality beer shop",
+]
+
+///|
+let rock_words : Array[String] = [
+  "rock", "metal", "punk", "rockbar", "rockpub", "rocktogon", "blastbeat",
+]
 
 ///|
 let rock_phrases : Array[String] = [
-  "hard rock", "live music", "music club", "rock club", "rock kocsma", "metal pub",
-  "metal club",
+  "live music", "music club", "rock club", "rock kocsma", "metal pub", "metal club",
+  "rock bar", "rock cafe", "music hall",
 ]
 
 ///|
-let beer_stems : Array[String] = [
-  "sorozo", "sormuvhaz", "sorhaz", "brewdog", "mikkeller", "cerveceria", "birrificio",
+let pub_stems : Array[String] = [
+  "kocsma", "sorozo", "pivnice", "hospoda", "hospudka", "sorpince",
 ]
 
 ///|
-let beer_words : Array[String] = [
-  "craft", "beer", "beers", "hops", "birra", "pivo", "ale", "ipa", "stout",
+let pub_words : Array[String] = [
+  "pub", "tavern", "taberna", "taverne", "pubhouse", "beerhouse",
 ]
 
 ///|
-let pub_stems : Array[String] = ["kocsma"]
+let food_bar_compounds : Array[String] = [
+  "sushi bar", "gyros bar", "fish bar", "oyster bar", "snack bar", "coffee bar",
+  "espresso bar", "salad bar", "juice bar", "milk bar", "tapas bar", "wine bar",
+  "bar de tapas", "bar vitamin", "bar vitamincek", "internet kavezo",
+]
 
 ///|
-let pub_words : Array[String] = ["pub", "bar", "tavern", "taberna", "taverne"]
+let festival_stems : Array[String] = [
+  "sorfesztival", "fozdefeszt", "beerfestival",
+]
+
+///|
+let festival_phrases : Array[String] = [
+  "beer festival", "open air", "street food show",
+]
+
+///|
+let macro_brewery_stems : Array[String] = [
+  "heineken", "carlsberg", "anheuser busch", "ab inbev", "boon rawd", "thai beverage",
+  "thai asia pacific", "sabeco", "habeco", "damm", "cruzcampo", "mahou san miguel",
+  "hijos de rivera", "cervezas alhambra", "cervecera de canarias", "central de cervejas",
+  "super bock", "plzensky prazdroj", "staropramen", "dreher", "birra moretti",
+  "birra peroni", "pivovarna lasko", "pivovarna union", "zagorka", "kamenitza",
+  "karlovacka", "zagrebacka pivovara", "banjalucka pivara", "trebjesa",
+  "kompania piwowarska", "grupa zywiec", "tyskie", "browar lomza", "ursus breweries",
+  "kirin brewery", "asahi breweries", "sapporo breweries", "suntory", "kronenbourg",
+  "brasserie jupiler", "abbaye de leffe", "hoegaarden", "affligem", "alken maes",
+  "olympic brewery", "athenian brewery", "hellenic brewery of atalanti", "grupo modelo",
+  "cervecera de puerto rico", "ccu chile", "ccu argentina", "cerveceria polar",
+  "oriental brewery", "desnoes geddes", "pabst brewing", "macks olbryggeri",
+  "ringnes", "hansa borg", "sinebrychoff", "aldaris", "lacplesis", "cesu alus",
+  "natakhtari", "global beer georgia", "krombacher", "konig brauerei",
+  "holsten brauerei", "furstlich furstenbergische", "karlsberg brauerei", "tennent",
+  "greene king", "magners", "blackthorn", "guinness", "velke brezno",
+  "budejovicky budvar", "lidl", "desperados", "nbev", "ilguciema", "lindeboom",
+  "istarska pivovara", "hercegovacka pivovara", "pivovar zubr", "pivovar cerna hora",
+  "hofbrauhaus munchen", "privatbrauerei hirt", "brauerei murau", "konig ludwig",
+  "brand bierbrouwerij",
+]
 
 ///|
 priv struct IndexedTimelinePlace {
@@ -58,7 +110,26 @@ fn index_timeline_places(
 }
 
 ///|
-fn is_non_venue_google_type(primary : String?, types : Array[String]) -> Bool {
+fn is_lodging_google_type(primary : String?) -> Bool {
+  match primary {
+    Some("hotel")
+    | Some("motel")
+    | Some("hostel")
+    | Some("bed_and_breakfast")
+    | Some("resort_hotel")
+    | Some("inn")
+    | Some("extended_stay_hotel")
+    | Some("guest_house")
+    | Some("lodging") => true
+    _ => false
+  }
+}
+
+///|
+fn is_hard_non_venue_google_type(
+  primary : String?,
+  types : Array[String],
+) -> Bool {
   match primary {
     Some("shopping_mall")
     | Some("supermarket")
@@ -66,34 +137,41 @@ fn is_non_venue_google_type(primary : String?, types : Array[String]) -> Bool {
     | Some("hypermarket")
     | Some("grocery_store")
     | Some("food_store")
-    | Some("hotel")
-    | Some("motel")
-    | Some("hostel")
-    | Some("bed_and_breakfast")
+    | Some("convenience_store")
+    | Some("drugstore")
     | Some("campground")
-    | Some("resort_hotel")
-    | Some("lodging")
+    | Some("rv_park")
+    | Some("mobile_home_park")
     | Some("premise")
     | Some("street_address")
     | Some("route")
     | Some("transit_station")
     | Some("train_station")
     | Some("subway_station")
+    | Some("ferry_terminal")
     | Some("bus_stop")
     | Some("transit_stop")
     | Some("bus_station")
     | Some("airport")
     | Some("international_airport")
     | Some("domestic_airport")
+    | Some("rest_stop")
+    | Some("car_repair")
+    | Some("car_wash")
     | Some("park")
     | Some("city_park")
     | Some("national_park")
     | Some("swimming_pool")
     | Some("real_estate_agency")
     | Some("apartment_complex")
+    | Some("apartment_building")
     | Some("community_center")
     | Some("cultural_landmark")
     | Some("historical_landmark")
+    | Some("historical_place")
+    | Some("observation_deck")
+    | Some("plaza")
+    | Some("market")
     | Some("parking")
     | Some("gas_station")
     | Some("hospital")
@@ -104,24 +182,53 @@ fn is_non_venue_google_type(primary : String?, types : Array[String]) -> Bool {
     | Some("department_store")
     | Some("clothing_store")
     | Some("electronics_store")
+    | Some("gift_shop")
     | Some("museum")
+    | Some("zoo")
+    | Some("aquarium")
     | Some("church")
     | Some("place_of_worship")
+    | Some("shinto_shrine")
+    | Some("buddhist_temple")
+    | Some("hindu_temple")
+    | Some("mosque")
+    | Some("synagogue")
+    | Some("electrician")
+    | Some("plumber")
+    | Some("hardware_store")
     | Some("sports_complex")
     | Some("gym")
+    | Some("fitness_center")
+    | Some("bowling_alley")
+    | Some("miniature_golf_course")
+    | Some("casino")
     | Some("amusement_center")
+    | Some("amusement_park")
     | Some("tourist_attraction")
     | Some("beach")
     | Some("marina")
+    | Some("winery")
+    | Some("wine_bar")
+    | Some("ice_cream_shop")
+    | Some("pastry_shop")
+    | Some("dessert_shop")
+    | Some("bakery")
+    | Some("service")
     | Some("store") => true
     None =>
       types.contains("premise") ||
       types.contains("street_address") ||
       types.contains("route") ||
       types.contains("locality") ||
-      types.contains("sublocality")
+      types.contains("sublocality") ||
+      types.contains("historical_place")
     _ => false
   }
+}
+
+///|
+fn is_non_venue_google_type(primary : String?, types : Array[String]) -> Bool {
+  is_hard_non_venue_google_type(primary, types) || is_lodging_google_type(primary)
 }
 
 ///|
@@ -131,7 +238,7 @@ fn is_google_craft_beer_type(t : String) -> Bool {
 
 ///|
 fn is_google_rock_club_type(t : String) -> Bool {
-  t == "night_club" || t == "live_music_venue" || t == "concert_hall"
+  t == "night_club" || t == "live_music_venue" || t == "concert_hall" || t == "arena"
 }
 
 ///|
@@ -140,12 +247,58 @@ fn is_google_pub_bar_type(t : String) -> Bool {
   t == "pub" ||
   t == "irish_pub" ||
   t == "bar_and_grill" ||
-  t == "wine_bar" ||
   t == "cocktail_bar" ||
   t == "lounge_bar" ||
-  t == "gastropub" ||
-  t.has_suffix("_bar") ||
-  t.has_suffix("_pub")
+  t == "sports_bar" ||
+  t == "gastropub"
+}
+
+///|
+fn is_food_only_google_type(primary : String?) -> Bool {
+  match primary {
+    Some("restaurant")
+    | Some("bistro")
+    | Some("cafe")
+    | Some("coffee_shop")
+    | Some("steak_house")
+    | Some("diner")
+    | Some("fast_food_restaurant")
+    | Some("meal_takeaway")
+    | Some("food_court") => true
+    Some(pt) if pt.has_suffix("_restaurant") => true
+    _ => false
+  }
+}
+
+///|
+fn is_fast_food_or_chain_google_type(primary : String?) -> Bool {
+  match primary {
+    Some("fast_food_restaurant")
+    | Some("meal_takeaway")
+    | Some("diner")
+    | Some("pizza_restaurant")
+    | Some("hamburger_restaurant")
+    | Some("ramen_restaurant")
+    | Some("coffee_shop")
+    | Some("cafe")
+    | Some("breakfast_restaurant")
+    | Some("fish_and_chips_restaurant")
+    | Some("barbecue_restaurant")
+    | Some("steak_house")
+    | Some("indian_restaurant")
+    | Some("korean_restaurant")
+    | Some("chinese_restaurant")
+    | Some("japanese_restaurant")
+    | Some("turkish_restaurant")
+    | Some("cuban_restaurant")
+    | Some("mexican_restaurant")
+    | Some("tex_mex_restaurant")
+    | Some("italian_restaurant")
+    | Some("seafood_restaurant")
+    | Some("oyster_bar_restaurant")
+    | Some("family_restaurant") => true
+    _ => false
+  }
 }
 
 ///|
@@ -196,6 +349,9 @@ fn find_matching_timeline_place(
   if venue.is_generic_town {
     return None
   }
+  let venue_norm = @geo.normalize_name(venue.name)
+  let venue_is_non_venue = is_festival_name(venue_norm) ||
+    is_non_venue_name(venue.name, venue_norm, split_words(venue_norm), None)
   guard venue.location is Some(vloc) else { return None }
   let checkin_epochs : Array[Int64] = []
   for c in venue.checkins {
@@ -233,8 +389,8 @@ fn find_matching_timeline_place(
         if !cp.display_name.is_empty() {
           has_known_name = true
           let nscore = name_matches_mention(cp.display_name, venue.name)
-          // For non-venues (e.g. a hotel with a pub inside), only accept an exact name match
-          let min_name = if non_venue { 95 } else { 65 }
+          // For non-venues (either Google side or Untappd side, e.g. a hotel/airport), only accept an exact name match
+          let min_name = if non_venue || venue_is_non_venue { 95 } else { 65 }
           if nscore >= min_name &&
             (
               nscore > best_name_score ||
@@ -286,7 +442,53 @@ fn find_matching_timeline_place(
     None =>
       match best_ts_pid {
         Some(pid) => Some(pid)
-        None => best_geo_pid
+        None =>
+          match best_geo_pid {
+            Some(pid) => Some(pid)
+            None =>
+              if venue_is_non_venue {
+                None
+              } else {
+                // Secondary fallback: unique strong name match within 2km in the same city
+                // (handles slightly offset Untappd pins or relocated venues like Kandalló / White Oak Tavern)
+                let mut far_pid : String? = None
+                let mut far_hits = 0
+                for item in indexed {
+                  let p = item.place
+                  if !@geo.is_within_rough_radius(
+                      vloc,
+                      p.location,
+                      radius_meters=2000.0,
+                    ) {
+                    continue
+                  }
+                  let dist = @geo.haversine_meters(vloc, p.location)
+                  if dist > 2000.0 {
+                    continue
+                  }
+                  match places_cache.get(p.place_id) {
+                    Some(cp) if cp.business_status != Some("NOT_FOUND") &&
+                      !cp.display_name.is_empty() &&
+                      !is_non_venue_google_type(cp.primary_type, cp.types) => {
+                      let nscore = name_matches_mention(
+                        cp.display_name,
+                        venue.name,
+                      )
+                      if nscore >= 68 {
+                        far_hits += 1
+                        far_pid = Some(p.place_id)
+                      }
+                    }
+                    _ => ()
+                  }
+                }
+                if far_hits == 1 {
+                  far_pid
+                } else {
+                  None
+                }
+              }
+          }
       }
   }
 }
@@ -335,13 +537,364 @@ fn split_words(norm : String) -> Array[String] {
 }
 
 ///|
+priv struct BeerSignal {
+  craft_checkins : Int32
+  craft_draft_checkins : Int32
+  craft_unknown_serving_checkins : Int32
+  distinct_craft_beers : Int32
+}
+
+///|
+fn is_macro_brewery(brewery_name : String) -> Bool {
+  let norm = @geo.normalize_name(brewery_name)
+  if norm.is_empty() {
+    return false
+  }
+  has_any_stem(norm, macro_brewery_stems)
+}
+
+///|
+fn is_definitely_craft_style(style_lower : String) -> Bool {
+  style_lower.has_prefix("ipa") ||
+  style_lower.has_prefix("pale ale") ||
+  style_lower.has_prefix("stout") ||
+  style_lower.has_prefix("porter") ||
+  style_lower.has_prefix("sour") ||
+  style_lower.has_prefix("lambic") ||
+  style_lower.has_prefix("farmhouse") ||
+  style_lower.has_prefix("belgian") ||
+  style_lower.has_prefix("red ale") ||
+  style_lower.has_prefix("brown ale") ||
+  style_lower.has_prefix("bitter") ||
+  style_lower.has_prefix("barleywine") ||
+  style_lower.has_prefix("wild ale") ||
+  style_lower.has_prefix("strong ale") ||
+  style_lower.has_prefix("dark ale") ||
+  style_lower.has_prefix("cream ale") ||
+  style_lower.has_prefix("scottish") ||
+  style_lower.has_prefix("altbier") ||
+  style_lower.has_prefix("smoked") ||
+  style_lower.has_prefix("kellerbier") ||
+  style_lower.has_prefix("kolsch") ||
+  style_lower.has_prefix("kölsch") ||
+  style_lower.has_prefix("california common") ||
+  style_lower.has_prefix("mead") ||
+  style_lower.has_prefix("cider") ||
+  style_lower.has_prefix("spiced") ||
+  style_lower.has_prefix("fruit beer") ||
+  style_lower.has_prefix("historical beer") ||
+  style_lower.has_prefix("marzen") ||
+  style_lower.has_prefix("märzen") ||
+  style_lower.contains("ipl") ||
+  style_lower.contains("doppelbock") ||
+  style_lower.contains("weizenbock") ||
+  style_lower.contains("pilsner - new zealand") ||
+  style_lower.contains("pilsner - imperial") ||
+  style_lower.has_prefix("wheat beer") ||
+  style_lower.has_prefix("blonde / golden ale")
+}
+
+///|
+fn is_industrial_generic_style(style_lower : String) -> Bool {
+  style_lower.has_prefix("happoshu") ||
+  style_lower.has_prefix("kvass") ||
+  style_lower.contains("american light") ||
+  style_lower.contains("other light") ||
+  style_lower.contains("japanese rice") ||
+  style_lower.contains("lager - mexican") ||
+  style_lower == "lager - american" ||
+  style_lower == "lager - other"
+}
+
+///|
+fn has_craft_brewery_cue(brewery_name : String) -> Bool {
+  let norm = @geo.normalize_name(brewery_name)
+  has_any_stem(norm, [
+    "craft", "kezmuves", "micro", "mikro", "sorfozde", "sormanufaktura", "brewpub",
+    "brewing", "birrificio", "browar", "pivovar", "brauhaus", "bryggeri", "brygghus",
+    "brasserie", "cerveza", "cerveceria", "brewery",
+  ])
+}
+
+///|
+fn is_craft_beer_checkin(b : @model.BeerCheckin) -> Bool {
+  if is_macro_brewery(b.brewery_name) {
+    return false
+  }
+  let style_lower = b.beer_type.trim().to_owned().to_lower()
+  if is_industrial_generic_style(style_lower) {
+    return false
+  }
+  if is_definitely_craft_style(style_lower) {
+    return true
+  }
+  // Plain pale/dark/helles lagers & pilsners only count as craft if from a micro/craft brewery
+  if style_lower.has_prefix("lager") ||
+    style_lower.has_prefix("pilsner") ||
+    style_lower.has_prefix("bock") ||
+    style_lower.has_prefix("honey") ||
+    style_lower.is_empty() ||
+    style_lower == "other" {
+    let br_norm = @geo.normalize_name(b.brewery_name)
+    // Require explicit craft/micro cue (macro Czech/Polish/etc. breweries are already blocked above)
+    return has_any_stem(br_norm, [
+      "craft", "kezmuves", "micro", "mikro", "sorfozde", "sormanufaktura", "brewpub",
+      "brewing", "birrificio", "brauhaus", "brygghus", "taproom", "pivovar", "browar",
+    ]) ||
+      (has_craft_brewery_cue(b.brewery_name) &&
+      (b.serving_type is Some(st) && st.to_lower() == "draft") &&
+      (style_lower.contains("bock") ||
+      style_lower.contains("keller") ||
+      style_lower.contains("rotbier") ||
+      style_lower.contains("vienna")))
+  }
+  false
+}
+
+///|
+fn analyze_untappd_beers(beers : Array[@model.BeerCheckin]) -> BeerSignal {
+  let mut craft_checkins = 0
+  let mut craft_draft_checkins = 0
+  let mut craft_unknown_serving_checkins = 0
+  let distinct_craft : Map[String, Bool] = Map([])
+  for b in beers {
+    if is_craft_beer_checkin(b) {
+      craft_checkins += 1
+      let bk = "\{@geo.normalize_name(b.brewery_name)}::\{@geo.normalize_name(b.beer_name)}"
+      distinct_craft[bk] = true
+      match b.serving_type {
+        Some(st) => {
+          let sl = st.trim().to_owned().to_lower()
+          if sl == "draft" || sl == "cask" || sl == "nitro" || sl == "taster" {
+            craft_draft_checkins += 1
+          } else if sl == "bottle" || sl == "can" {
+            ()
+          } else {
+            craft_unknown_serving_checkins += 1
+          }
+        }
+        None => craft_unknown_serving_checkins += 1
+      }
+    }
+  }
+  {
+    craft_checkins,
+    craft_draft_checkins,
+    craft_unknown_serving_checkins,
+    distinct_craft_beers: distinct_craft.length(),
+  }
+}
+
+///|
+fn is_festival_name(norm : String) -> Bool {
+  has_any_stem(norm, festival_stems) || has_any_phrase(norm, festival_phrases)
+}
+
+///|
+fn is_non_venue_website(website : String?) -> Bool {
+  match website {
+    Some(w) => {
+      let wl = w.to_lower()
+      wl.contains("autogrill.") ||
+      wl.contains("chefexpress.") ||
+      wl.contains("klm.com") ||
+      wl.contains("yvr.ca/") ||
+      wl.contains("/airport/") ||
+      wl.contains("7-eleven.com") ||
+      wl.contains("walgreens.com") ||
+      wl.contains("booking.com") ||
+      wl.contains("esso-")
+    }
+    None => false
+  }
+}
+
+///|
+fn is_beer_shop_venue(
+  norm : String,
+  words : Array[String],
+  google_primary : String?,
+  google_types : Array[String],
+  beer_sig : BeerSignal,
+) -> Bool {
+  if has_any_phrase(norm, [
+      "beer shop", "quality beer shop", "craft beer shop", "bottle shop",
+      "top hops",
+    ]) ||
+    has_any_stem(norm, [
+      "beershop", "sorszakuzlet", "csakajosor", "onlygoodbeer", "indiebeer",
+      "venenum",
+    ]) ||
+    (norm.contains("szakuzlet") &&
+    (norm.contains("sor") || has_any_word(words, ["beer", "beers", "craft"]))) {
+    return true
+  }
+  let is_liq = google_primary == Some("liquor_store") ||
+    (google_primary is None && google_types.contains("liquor_store"))
+  if is_liq &&
+    (beer_sig.craft_checkins > 0 ||
+    has_any_word(words, ["beer", "beers", "craft", "hops", "sor"]) ||
+    has_any_stem(norm, strong_craft_stems)) {
+    return true
+  }
+  false
+}
+
+///|
+fn has_explicit_drink_venue_word(norm : String, words : Array[String]) -> Bool {
+  has_any_stem(norm, strong_brewery_stems) ||
+  has_any_stem(norm, strong_craft_stems) ||
+  has_any_phrase(norm, strong_craft_phrases) ||
+  has_any_stem(norm, pub_stems) ||
+  has_any_word(words, [
+    "pub", "bar", "taproom", "taphouse", "tavern", "taberna", "taverne",
+    "alehouse", "saloon", "lounge", "cantina", "biergarten", "beergarden",
+    "multitap",
+  ])
+}
+
+///|
+fn is_non_venue_name(
+  raw_name : String,
+  norm : String,
+  words : Array[String],
+  google_primary : String?,
+) -> Bool {
+  // Always reject obvious transit / apartments / camping / supermarkets / parks / beaches
+  // unless Google explicitly classifies them as a pub/bar/brewery/club.
+  let google_is_venue = match google_primary {
+    Some(pt) =>
+      is_google_craft_beer_type(pt) ||
+      is_google_rock_club_type(pt) ||
+      is_google_pub_bar_type(pt)
+    None => false
+  }
+  if google_is_venue {
+    return false
+  }
+  // CJK station/bridge/park markers in raw name
+  if raw_name.contains("駅") ||
+    raw_name.contains("橋") ||
+    raw_name.contains("公園") {
+    return true
+  }
+  // Transit (even if "bar" isn't in name, or "waiting room" / "terminal")
+  if has_any_word(words, [
+      "airport", "aeroporto", "aeropuerto", "lufthavn", "vasutallomas",
+      "palyaudvar", "caltrain", "terminal", "rev", "flughafen",
+    ]) ||
+    has_any_phrase(norm, ["area di servizio", "area servizio"]) ||
+    norm.has_prefix("ga ") ||
+    (has_any_word(words, ["station"]) && !has_any_phrase(norm, ["first station"])) {
+    return true
+  }
+  // Residential, offices, supermarkets, rest stops
+  if has_any_word(words, [
+      "apartments", "apartment", "condos", "condo", "camping", "familiecamping",
+      "campground", "guesthouse", "homestay", "hipermarket", "supermarket",
+      "prezi", "walgreens", "autogrill", "fortress",
+    ]) ||
+    has_any_phrase(norm, ["guest house", "drury inn", "old city inn", "deer park inn"]) {
+    return true
+  }
+  // Lodging / geographic landmarks when there is no explicit pub/bar/brewery word in the name
+  if !has_explicit_drink_venue_word(norm, words) {
+    if has_any_word(words, [
+        "hotel", "motel", "hostel", "resort", "penzion", "beach", "playa",
+        "platja", "park", "meadow", "canyon", "lake", "harbour", "harbor",
+        "setany", "road", "hut", "market", "turistsenter", "cukraszda",
+      ]) ||
+      has_any_phrase(norm, ["pilgrim hill", "bai bien", "old town square"]) {
+      return true
+    }
+    // Untappd-only generic geographic / district / island / street names (no Google type)
+    if google_primary is None &&
+      (norm == "alsogod" ||
+      norm == "yaiza" ||
+      norm == "ta hien" ||
+      norm == "arashiyama" ||
+      norm == "yudanaka" ||
+      norm == "cambria" ||
+      norm == "zabljak" ||
+      norm.has_prefix("miyajima")) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn is_non_rock_venue(
+  norm : String,
+  words : Array[String],
+  google_primary : String?,
+  google_types : Array[String],
+) -> Bool {
+  // Hard Rock Cafe tourist chain, karaoke bars, jazz clubs
+  if has_any_phrase(norm, ["hard rock"]) ||
+    has_any_word(words, ["karaoke", "jazz"]) ||
+    google_types.contains("karaoke") {
+    return true
+  }
+  // Classical music halls / conservatories / galleries (unless explicit rock/metal word)
+  if !has_any_word(words, rock_words) && !has_any_phrase(norm, rock_phrases) {
+    if google_types.contains("university") ||
+      google_types.contains("art_gallery") ||
+      google_types.contains("museum") {
+      return true
+    }
+    // Pure cocktail/lounge/wine/whisky bars that Google happens to tag `night_club`
+    let is_cocktail_or_lounge = match google_primary {
+      Some("cocktail_bar") | Some("lounge_bar") | Some("wine_bar") => true
+      _ => false
+    }
+    if is_cocktail_or_lounge && !google_types.contains("live_music_venue") {
+      return true
+    }
+    // Event/wedding venues without live_music_venue (e.g. Symbol Budapest)
+    if google_primary == Some("event_venue") &&
+      google_types.contains("wedding_venue") &&
+      !google_types.contains("live_music_venue") {
+      return true
+    }
+    // Conference/business auditoriums with no bar/pub/club/concert_hall
+    if has_any_word(words, ["auditori"]) && !google_types.contains("concert_hall") {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn is_secondary_pub_allowed_primary(primary : String?) -> Bool {
+  match primary {
+    Some("restaurant")
+    | Some("french_restaurant")
+    | Some("czech_restaurant")
+    | Some("british_restaurant")
+    | Some("german_restaurant")
+    | Some("bavarian_restaurant")
+    | Some("irish_restaurant")
+    | Some("belgian_restaurant")
+    | Some("hungarian_restaurant")
+    | Some("polish_restaurant")
+    | Some("european_restaurant") => true
+    _ => false
+  }
+}
+
+///|
 fn classify_category(
   name : String,
   google_primary : String?,
   google_types : Array[String],
+  untappd_beers : Array[@model.BeerCheckin],
   has_untappd : Bool,
   is_generic_town : Bool,
   exposure_mentions : Array[@model.ExposureMention],
+  visit_count : Int32,
+  total_duration_minutes : Double,
+  website : String?,
 ) -> String {
   // 1. Explicit human category from Exposure blog wins
   for m in exposure_mentions {
@@ -354,74 +907,175 @@ fn classify_category(
       return "craft_beer"
     }
   }
-  // Never classify obvious non-venue Google places unless backed by Untappd/Exposure.
-  if !has_untappd &&
-    exposure_mentions.is_empty() &&
-    is_non_venue_google_type(google_primary, google_types) {
-    return "other"
-  }
   let norm = @geo.normalize_name(name)
   let words = split_words(norm)
-  // 2. Explicit brewery / brewpub check before generic "rock" word
-  if has_any_stem(norm, strong_brewery_stems) {
-    return "craft_beer"
-  }
-  if google_primary is Some(pt) && is_google_craft_beer_type(pt) {
-    return "craft_beer"
-  }
-  // 3. Rock / metal / live music cues (whole words & phrases)
-  if has_any_word(words, rock_words) || has_any_phrase(norm, rock_phrases) {
-    return "rock_club"
-  }
-  if google_primary is Some(pt) && is_google_rock_club_type(pt) {
-    return "rock_club"
-  }
-  let suppress_secondary_club = match google_primary {
-    Some("opera_house")
-    | Some("performing_arts_theater")
-    | Some("cafe")
-    | Some("coffee_shop")
-    | Some("bistro")
-    | Some("bakery")
-    | Some("ice_cream_shop")
-    | Some("restaurant")
-    | Some("irish_pub") => true
-    Some(pt) if pt.has_suffix("_restaurant") => true
-    _ => false
-  }
-  if !suppress_secondary_club {
-    for t in google_types {
-      if t == "live_music_venue" || t == "night_club" {
-        return "rock_club"
+  let beer_sig = analyze_untappd_beers(untappd_beers)
+  let has_exposure = !exposure_mentions.is_empty()
+
+  // 2. Reject generic town pins, one-off festivals, sake breweries, non-venue websites, and non-venues
+  if !has_exposure {
+    if is_generic_town {
+      return "other"
+    }
+    if is_festival_name(norm) || is_non_venue_website(website) {
+      return "other"
+    }
+    if has_any_word(words, ["sake"]) && !has_any_word(words, ["beer", "craft"]) {
+      return "other"
+    }
+    if is_hard_non_venue_google_type(google_primary, google_types) {
+      return "other"
+    }
+    let mut allowed_hotel_pub = false
+    if is_lodging_google_type(google_primary) {
+      // Allow hotel/inn ONLY if it also has a pub/bar/brewery type AND craft draft beer
+      let has_pub_type = google_types.contains("pub") ||
+        google_types.contains("irish_pub") ||
+        google_types.contains("beer_garden") ||
+        google_types.contains("brewpub") ||
+        google_types.contains("brewery")
+      if has_pub_type && beer_sig.craft_draft_checkins > 0 {
+        allowed_hotel_pub = true
+      } else {
+        return "other"
       }
     }
+    if !allowed_hotel_pub && is_non_venue_name(name, norm, words, google_primary) {
+      return "other"
+    }
   }
-  // 4. Craft beer / beer bar cues
-  if has_any_stem(norm, beer_stems) || has_any_word(words, beer_words) {
-    return "craft_beer"
+
+  let beer_shop = is_beer_shop_venue(
+    norm, words, google_primary, google_types, beer_sig,
+  )
+  let explicit_brewery_or_craft_name = has_any_stem(norm, strong_brewery_stems) ||
+    has_any_stem(norm, strong_craft_stems) ||
+    has_any_phrase(norm, strong_craft_phrases)
+  let explicit_craft_google_primary = match google_primary {
+    Some(pt) if is_google_craft_beer_type(pt) &&
+      !google_types.contains("amusement_park") => true
+    _ => false
   }
-  for t in google_types {
-    if is_google_craft_beer_type(t) {
+  let explicit_craft_google_secondary = (google_types.contains("brewery") ||
+    google_types.contains("brewpub") ||
+    google_types.contains("beer_hall")) &&
+    !google_types.contains("amusement_park") &&
+    google_primary != Some("seafood_restaurant") &&
+    google_primary != Some("french_restaurant")
+
+  // Does Untappd confirm craft beer on tap (or beer shop / strong multi-craft venue)?
+  let untappd_confirms_craft = if !has_untappd || is_generic_town {
+    false
+  } else if beer_sig.craft_checkins == 0 {
+    false
+  } else if beer_shop || explicit_brewery_or_craft_name {
+    true
+  } else if beer_sig.craft_draft_checkins >= 1 {
+    true
+  } else if beer_sig.craft_unknown_serving_checkins >= 1 {
+    // Older Untappd exports often omitted serving_type; keep if >=2 craft beers or a pub/bar/untappd-only spot,
+    // and avoid 1-beer fast-food/casual restaurant noise.
+    beer_sig.distinct_craft_beers >= 2 ||
+    !is_fast_food_or_chain_google_type(google_primary)
+  } else {
+    // 100% Bottle/Can: only keep non-shop venues if there's strong multi-craft selection (>=3 distinct craft beers)
+    beer_sig.distinct_craft_beers >= 3
+  }
+
+  let is_fleeting_timeline_only = !has_untappd &&
+    !has_exposure &&
+    visit_count == 1 &&
+    total_duration_minutes > 0.0 &&
+    total_duration_minutes < 15.0
+
+  // 3. Explicit breweries, brewpubs, beer shops, and strong craft beer bars
+  //    (evaluated BEFORE secondary night_club/live_music_venue so multitap bars stay craft_beer)
+  if beer_shop || explicit_brewery_or_craft_name || explicit_craft_google_primary {
+    // Exception: explicit rock/metal club that happens to have "beer" in name stays rock_club
+    if !has_any_word(words, rock_words) || has_any_stem(norm, strong_brewery_stems) {
       return "craft_beer"
     }
   }
-  if has_untappd && !is_generic_town {
+  if beer_sig.craft_draft_checkins >= 2 &&
+    !has_any_word(words, rock_words) &&
+    !has_any_phrase(norm, rock_phrases) &&
+    google_primary != Some("live_music_venue") &&
+    google_primary != Some("concert_hall") &&
+    google_primary != Some("arena") &&
+    google_primary != Some("night_club") {
     return "craft_beer"
   }
-  // 5. General pub / bar cues
-  if google_primary is Some(pt) && is_google_pub_bar_type(pt) {
-    return "pub_bar"
+
+  // 4. Rock / metal / live music venues & concert arenas
+  if !is_non_rock_venue(norm, words, google_primary, google_types) {
+    if has_any_word(words, rock_words) || has_any_phrase(norm, rock_phrases) {
+      return "rock_club"
+    }
+    if google_primary is Some(pt) && is_google_rock_club_type(pt) {
+      if !(is_fleeting_timeline_only && pt == "night_club") {
+        return "rock_club"
+      }
+    }
+    let suppress_secondary_club = match google_primary {
+      Some("opera_house")
+      | Some("performing_arts_theater")
+      | Some("cafe")
+      | Some("coffee_shop")
+      | Some("bistro")
+      | Some("bakery")
+      | Some("ice_cream_shop")
+      | Some("restaurant")
+      | Some("irish_pub") => true
+      Some(pt) if pt.has_suffix("_restaurant") => true
+      _ => false
+    }
+    if !suppress_secondary_club && !is_fleeting_timeline_only {
+      for t in google_types {
+        if t == "live_music_venue" || t == "night_club" || t == "arena" {
+          return "rock_club"
+        }
+      }
+    }
   }
-  if has_any_stem(norm, pub_stems) || has_any_word(words, pub_words) {
-    return "pub_bar"
+
+  // 5. Craft beer confirmed by Untappd or secondary brewery/brewpub Google types
+  if untappd_confirms_craft || explicit_craft_google_secondary {
+    return "craft_beer"
   }
-  for t in google_types {
-    if is_google_pub_bar_type(t) {
+  if !is_fleeting_timeline_only &&
+    has_any_word(words, ["craft", "hops", "ipa", "ale", "stout"]) &&
+    !is_food_only_google_type(google_primary) {
+    return "craft_beer"
+  }
+
+  // 6. General pub / bar cues (keep genuine pubs & bars, drop food-first restaurants & fleeting walk-bys)
+  for m in exposure_mentions {
+    if m.category == "pub_bar" {
       return "pub_bar"
     }
   }
-  for m in exposure_mentions {
-    if m.category == "pub_bar" {
+  if is_fleeting_timeline_only {
+    return "other"
+  }
+  if google_primary is Some(pt) && is_google_pub_bar_type(pt) {
+    // Reject places whose name clearly marks a food/coffee/wine/snack bar rather than a pub
+    if !has_any_phrase(norm, food_bar_compounds) {
+      return "pub_bar"
+    }
+  }
+  if !has_any_phrase(norm, food_bar_compounds) {
+    if (has_any_stem(norm, pub_stems) || has_any_word(words, pub_words)) &&
+      google_primary != Some("ramen_restaurant") &&
+      google_primary != Some("cafe") &&
+      google_primary != Some("coffee_shop") {
+      return "pub_bar"
+    }
+    // Allow secondary `pub` / `irish_pub` / `gastropub` on European/general restaurants
+    // (Google Maps often tags real Hungarian/Czech/UK pubs as `french_restaurant` or `restaurant`)
+    if is_secondary_pub_allowed_primary(google_primary) &&
+      (google_types.contains("pub") ||
+      google_types.contains("irish_pub") ||
+      google_types.contains("gastropub")) {
       return "pub_bar"
     }
   }
@@ -572,10 +1226,13 @@ fn all_tokens_in(needles : Array[String], haystack : Array[String]) -> Bool {
 
 ///|
 let generic_venue_stop_words : Array[String] = [
-  "brewery", "brewhouse", "brewpub", "bar", "pub", "club", "cafe", "caffe", "coffee",
-  "beer", "craft", "rock", "taproom", "taphouse", "restaurant", "bistro", "tavern",
-  "taberna", "inn", "hotel", "house", "hall", "shop", "store", "lounge", "music",
-  "live", "venue", "kocsma", "sorozo", "sorfozde",
+  "brewery", "brewhouse", "brewpub", "brewing", "bar", "pub", "club", "cafe",
+  "caffe", "coffee", "beer", "craft", "kezmuves", "rock", "taproom", "taphouse",
+  "restaurant", "restaurante", "etterem", "bistro", "kitchen", "food", "grill",
+  "burger", "diner", "tavern", "taberna", "taverne", "inn", "hotel", "house",
+  "hall", "shop", "store", "lounge", "music", "live", "venue", "kocsma",
+  "sorozo", "sorfozde", "kft", "ltd", "limited", "gmbh", "inc", "llc", "co",
+  "company", "beugelcafe", "beugelbaan", "fun", "dining",
 ]
 
 ///|
@@ -663,6 +1320,36 @@ fn name_matches_mention(cand_name : String, mention_name : String) -> Int32 {
     }
     let max_d = if min_len >= 9 { 2 } else { 1 }
     if @geo.levenshtein_bounded(c_compact, m_compact, max_d) <= max_d {
+      return 66
+    }
+  }
+  // 6. Token-level fuzzy match only when ALL core tokens of the shorter name match (with <=1 edit on >=6-char tokens)
+  //    Guards against merging unrelated venues that only share a city name (e.g. "Budapest" or "Estes Park").
+  if c_core_toks.length() >= 1 && m_core_toks.length() >= 1 {
+    let (shorter, longer) = if c_core_toks.length() <= m_core_toks.length() {
+      (c_core_toks, m_core_toks)
+    } else {
+      (m_core_toks, c_core_toks)
+    }
+    let shorter_joined = shorter.join("")
+    let mut all_matched = shorter_joined.length() >= 5
+    for st in shorter {
+      let mut found = false
+      for lt in longer {
+        if st == lt ||
+          (st.length() >= 6 &&
+          lt.length() >= 6 &&
+          @geo.levenshtein_bounded(st, lt, 1) <= 1) {
+          found = true
+          break
+        }
+      }
+      if !found {
+        all_matched = false
+        break
+      }
+    }
+    if all_matched {
       return 66
     }
   }
@@ -996,9 +1683,13 @@ pub fn build_database(
       name,
       g_primary,
       g_types,
+      beers,
       has_untappd,
       all_generic_town,
       [],
+      p.visit_count,
+      p.total_duration_minutes,
+      website,
     )
     let relevance_score = compute_relevance_score(
       category,
@@ -1067,9 +1758,13 @@ pub fn build_database(
       uv.name,
       None,
       [],
+      uv.checkins,
       true,
       uv.is_generic_town,
       [],
+      0,
+      0.0,
+      None,
     )
     let relevance_score = compute_relevance_score(
       category,
@@ -1233,9 +1928,13 @@ pub fn build_database(
           c.name,
           c.google_primary_type,
           c.google_types,
+          c.untappd_beers,
           has_untappd,
           is_generic,
           new_mentions,
+          c.visit_count,
+          c.total_duration_minutes,
+          new_website,
         )
         let new_rel = compute_relevance_score(
           new_cat,
@@ -1294,7 +1993,18 @@ pub fn build_database(
         best_website = Some(w)
       }
     }
-    let cat = classify_category(m.name, None, [], false, false, mentions_arr)
+    let cat = classify_category(
+      m.name,
+      None,
+      [],
+      [],
+      false,
+      false,
+      mentions_arr,
+      0,
+      0.0,
+      best_website,
+    )
     let rel = compute_relevance_score(
       cat,
       false,

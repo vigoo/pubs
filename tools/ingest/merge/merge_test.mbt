@@ -726,3 +726,264 @@ test "Round 2 regressions: triage isolation for same-name chains, no neighbor pr
   assert_true(szimpla_ok)
   assert_true(koleves_ok)
 }
+
+///|
+test "Refined classifier drops non-venues, macro-only, bottle fast-food, festivals, wineries, ramen, walk-bys while keeping craft draft, beer shops, real pubs, and arenas" {
+  let mk_tl = fn(id : String, lat : Double, lng : Double, dur : Double) -> @model.TimelinePlace {
+    {
+      place_id: id,
+      location: { lat, lng, },
+      visits: [
+        {
+          start_time: "2025-06-01T18:00:00Z",
+          end_time: "2025-06-01T19:00:00Z",
+          duration_minutes: dur,
+          probability: 0.9,
+          semantic_type: "Unknown",
+          hierarchy_level: 0,
+        },
+      ],
+      visit_count: 1,
+      total_duration_minutes: dur,
+      max_duration_minutes: dur,
+      first_visit: "2025-06-01T18:00:00Z",
+      last_visit: "2025-06-01T18:00:00Z",
+      semantic_types: ["Unknown"],
+    }
+  }
+  let mk_cp = fn(
+    id : String,
+    name : String,
+    primary : String?,
+    types : Array[String],
+  ) -> @model.CachedPlace {
+    {
+      place_id: id,
+      display_name: name,
+      primary_type: primary,
+      types,
+      formatted_address: None,
+      city: Some("TestCity"),
+      country: Some("Hungary"),
+      country_code: Some("HU"),
+      location: None,
+      google_maps_uri: None,
+      website_uri: None,
+      business_status: Some("OPERATIONAL"),
+      fetched_at: "2026-12-12",
+    }
+  }
+  let mk_beer = fn(
+    id : String,
+    brewery : String,
+    beer : String,
+    style : String,
+    serving : String?,
+  ) -> @model.BeerCheckin {
+    {
+      checkin_id: id,
+      beer_name: beer,
+      brewery_name: brewery,
+      beer_type: style,
+      abv: Some(6.0),
+      rating: None,
+      serving_type: serving,
+      created_at: "2025-06-01 18:30:00",
+      checkin_url: None,
+      photo_url: None,
+    }
+  }
+  let tl : @model.TimelineDataset = {
+    places: [
+      mk_tl("P_APT", 37.78, -122.39, 600.0),
+      mk_tl("P_FIVEGUYS", 51.44, 5.47, 45.0),
+      mk_tl("P_BEERSHOP", 51.55, -0.10, 20.0),
+      mk_tl("P_RAMEN", 35.69, 139.70, 30.0),
+      mk_tl("P_WINERY", 48.12, 21.41, 120.0),
+      mk_tl("P_WALKBY", 47.50, 19.06, 6.0),
+      mk_tl("P_REALPUB", 50.84, 4.35, 90.0),
+      mk_tl("P_TOP_ROCK", 40.76, -73.98, 90.0),
+      mk_tl("P_ARENA", 47.50, 19.10, 180.0),
+      mk_tl("P_MULTITAP", 54.35, 18.65, 120.0),
+    ],
+    trips: [],
+    total_visits: 10,
+    skipped_home_work_places: 0,
+    skipped_home_work_visits: 0,
+  }
+  let cache : Map[String, @model.CachedPlace] = Map([
+    ("P_APT", mk_cp("P_APT", "340 Fremont Apartments", Some("real_estate_agency"), ["apartment_building", "real_estate_agency"])),
+    ("P_FIVEGUYS", mk_cp("P_FIVEGUYS", "Five Guys", Some("hamburger_restaurant"), ["hamburger_restaurant", "fast_food_restaurant", "restaurant"])),
+    ("P_BEERSHOP", mk_cp("P_BEERSHOP", "indiebeer", Some("liquor_store"), ["liquor_store", "store"])),
+    ("P_RAMEN", mk_cp("P_RAMEN", "Ichiran", Some("ramen_restaurant"), ["ramen_restaurant", "snack_bar", "restaurant"])),
+    ("P_WINERY", mk_cp("P_WINERY", "Paulay Borház", Some("winery"), ["winery", "wine_bar", "bar"])),
+    ("P_WALKBY", mk_cp("P_WALKBY", "Quick Bar", Some("bar"), ["bar"])),
+    ("P_REALPUB", mk_cp("P_REALPUB", "Moeder Lambic Fontainas", Some("bar"), ["bar", "restaurant"])),
+    ("P_TOP_ROCK", mk_cp("P_TOP_ROCK", "Top of The Rock", Some("observation_deck"), ["observation_deck", "tourist_attraction"])),
+    ("P_ARENA", mk_cp("P_ARENA", "Papp László Budapest Sportaréna", Some("arena"), ["arena", "stadium", "event_venue"])),
+    ("P_MULTITAP", mk_cp("P_MULTITAP", "Labeerynt", Some("pub"), ["pub", "night_club", "bar"])),
+  ])
+  let untappd : @model.UntappdDataset = {
+    venues: [
+      // Apartment with craft beer -> still dropped as non-venue
+      {
+        key: "340 fremont apartments|sf|us",
+        name: "340 Fremont Apartments",
+        city: "SF",
+        state: "CA",
+        country_raw: "USA",
+        country: "United States",
+        location: Some({ lat: 37.78, lng: -122.39, }),
+        checkin_count: 2,
+        unique_beers: 2,
+        avg_rating: None,
+        first_checkin: "2025-06-01 18:30:00",
+        last_checkin: "2025-06-01 18:45:00",
+        checkins: [
+          mk_beer("1", "Calicraft", "The City", "IPA - American", Some("Can")),
+          mk_beer("2", "Elysian", "Dayglow", "IPA - American", Some("Bottle")),
+        ],
+        photos: [],
+        is_generic_town: false,
+      },
+      // Fast-food chain with 1 bottled craft IPA -> dropped
+      {
+        key: "five guys|eindhoven|nl",
+        name: "Five Guys",
+        city: "Eindhoven",
+        state: "",
+        country_raw: "NL",
+        country: "Netherlands",
+        location: Some({ lat: 51.44, lng: 5.47, }),
+        checkin_count: 1,
+        unique_beers: 1,
+        avg_rating: None,
+        first_checkin: "2025-06-01 18:30:00",
+        last_checkin: "2025-06-01 18:30:00",
+        checkins: [
+          mk_beer("3", "Goose Island Beer Co.", "Goose IPA", "IPA - American", Some("Bottle")),
+        ],
+        photos: [],
+        is_generic_town: false,
+      },
+      // Bottle shop with bottled craft beers -> kept as craft_beer
+      {
+        key: "indiebeer|london|uk",
+        name: "indiebeer",
+        city: "London",
+        state: "",
+        country_raw: "UK",
+        country: "United Kingdom",
+        location: Some({ lat: 51.55, lng: -0.10, }),
+        checkin_count: 2,
+        unique_beers: 2,
+        avg_rating: None,
+        first_checkin: "2025-06-01 18:30:00",
+        last_checkin: "2025-06-01 18:35:00",
+        checkins: [
+          mk_beer("4", "Pressure Drop", "Bosko", "IPA - American", Some("Bottle")),
+          mk_beer("5", "Magic Rock", "Human Cannonball", "IPA - Imperial / Double", Some("Bottle")),
+        ],
+        photos: [],
+        is_generic_town: false,
+      },
+      // Multitap bar with 2 draft craft beers (despite night_club Google type) -> craft_beer, not rock_club
+      {
+        key: "labeerynt|gdansk|pl",
+        name: "Labeerynt",
+        city: "Gdańsk",
+        state: "",
+        country_raw: "Poland",
+        country: "Poland",
+        location: Some({ lat: 54.35, lng: 18.65, }),
+        checkin_count: 2,
+        unique_beers: 2,
+        avg_rating: None,
+        first_checkin: "2025-06-01 18:30:00",
+        last_checkin: "2025-06-01 18:45:00",
+        checkins: [
+          mk_beer("6", "Browar Artezan", "Evacuation Plan", "IPA - Session", Some("Draft")),
+          mk_beer("7", "Browar Łańcut", "Anglosas", "IPA - New England / Hazy", Some("Draft")),
+        ],
+        photos: [],
+        is_generic_town: false,
+      },
+      // Macro-only untappd venue -> dropped
+      {
+        key: "dina bar||thailand",
+        name: "Dina Bar",
+        city: "",
+        state: "",
+        country_raw: "Thailand",
+        country: "Thailand",
+        location: None,
+        checkin_count: 1,
+        unique_beers: 1,
+        avg_rating: None,
+        first_checkin: "2025-06-01 18:30:00",
+        last_checkin: "2025-06-01 18:30:00",
+        checkins: [
+          mk_beer("8", "Boon Rawd Brewery", "Leo Beer", "Lager - Pale", Some("Bottle")),
+        ],
+        photos: [],
+        is_generic_town: false,
+      },
+      // One-off festival -> dropped
+      {
+        key: "belvarosi sorfesztival 2020|budapest|hungary",
+        name: "Belvárosi Sörfesztivál 2020",
+        city: "Budapest",
+        state: "",
+        country_raw: "Hungary",
+        country: "Hungary",
+        location: None,
+        checkin_count: 2,
+        unique_beers: 2,
+        avg_rating: None,
+        first_checkin: "2025-06-01 18:30:00",
+        last_checkin: "2025-06-01 18:45:00",
+        checkins: [
+          mk_beer("9", "Põhjala", "Uus Maailm", "IPA - Session New England / Hazy", Some("Draft")),
+          mk_beer("10", "FIRST Craft Beer", "IPA", "IPA - American", Some("Draft")),
+        ],
+        photos: [],
+        is_generic_town: false,
+      },
+    ],
+    total_checkins: 10,
+    skipped_no_venue: 0,
+    skipped_home: 0,
+  }
+  let empty_exp : @model.ExposureDataset = {
+    source: "",
+    scanned_at: "",
+    total_stories: 0,
+    stories: [],
+    mentions: [],
+  }
+  let db = @merge.build_database(
+    timeline=tl,
+    untappd~,
+    exposure=empty_exp,
+    places_cache=cache,
+  )
+  let cats : Map[String, String] = Map([])
+  for c in db.candidates {
+    cats[c.id] = c.category
+  }
+  assert_eq(cats.get("google:P_APT"), Some("other"))
+  assert_eq(cats.get("google:P_FIVEGUYS"), Some("other"))
+  assert_eq(cats.get("google:P_BEERSHOP"), Some("craft_beer"))
+  assert_eq(cats.get("google:P_RAMEN"), Some("other"))
+  assert_eq(cats.get("google:P_WINERY"), Some("other"))
+  assert_eq(cats.get("google:P_WALKBY"), Some("other"))
+  assert_eq(cats.get("google:P_REALPUB"), Some("pub_bar"))
+  assert_eq(cats.get("google:P_TOP_ROCK"), Some("other"))
+  assert_eq(cats.get("google:P_ARENA"), Some("rock_club"))
+  assert_eq(cats.get("google:P_MULTITAP"), Some("craft_beer"))
+  assert_eq(cats.get("untappd:dina-bar----thailand"), Some("other"))
+  assert_eq(
+    cats.get("untappd:belvarosi-sorfesztival-2020--budapest--hungary"),
+    Some("other"),
+  )
+}
