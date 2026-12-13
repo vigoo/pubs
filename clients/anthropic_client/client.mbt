@@ -13,7 +13,7 @@ pub struct AnthropicClient[T] {
 pub fn[T] AnthropicClient::new(
   transport : T,
   base_url~ : String = "https://api.anthropic.com",
-  auth~ : Auth = Auth::None,
+  auth~ : Auth = None,
   default_headers? : @runtime.Headers,
 ) -> AnthropicClient[T] {
   let config = ClientConfig::new(base_url~, auth~, default_headers?)
@@ -69,7 +69,7 @@ fn append_cookie(headers : @runtime.Headers, cookie : String) -> Unit {
     return
   }
   match headers.get("Cookie") {
-    Option::Some(existing) if !existing.is_empty() =>
+    Some(existing) if !existing.is_empty() =>
       headers.set("Cookie", existing + "; " + cookie)
     _ => headers.set("Cookie", cookie)
   }
@@ -78,7 +78,7 @@ fn append_cookie(headers : @runtime.Headers, cookie : String) -> Unit {
 ///|
 fn apply_auth_query(auth : Auth, query : String) -> String {
   match auth {
-    Auth::ApiKeyQuery(name~, value~) => {
+    ApiKeyQuery(name~, value~) => {
       let pair = @encoding.percent_encode(name) +
         "=" +
         @encoding.percent_encode(value)
@@ -88,7 +88,7 @@ fn apply_auth_query(auth : Auth, query : String) -> String {
         query + "&" + pair
       }
     }
-    Auth::Combined(items) => {
+    Combined(items) => {
       let mut acc = query
       for item in items {
         acc = apply_auth_query(item, acc)
@@ -102,18 +102,18 @@ fn apply_auth_query(auth : Auth, query : String) -> String {
 ///|
 fn apply_auth_headers(auth : Auth, headers : @runtime.Headers) -> Unit {
   match auth {
-    Auth::None | Auth::ApiKeyQuery(..) => ()
-    Auth::Bearer(token) => headers.set("Authorization", "Bearer " + token)
-    Auth::Basic(username~, password~) => {
+    None | ApiKeyQuery(..) => ()
+    Bearer(token) => headers.set("Authorization", "Bearer " + token)
+    Basic(username~, password~) => {
       let encoded = @rjson.base64_encode(
         @runtime.utf8_encode(username + ":" + password),
       )
       headers.set("Authorization", "Basic " + encoded)
     }
-    Auth::ApiKeyHeader(name~, value~) => headers.set(name, value)
-    Auth::ApiKeyCookie(name~, value~) =>
+    ApiKeyHeader(name~, value~) => headers.set(name, value)
+    ApiKeyCookie(name~, value~) =>
       append_cookie(headers, @encoding.format_cookie_scalar(name, value))
-    Auth::Combined(items) =>
+    Combined(items) =>
       for item in items {
         apply_auth_headers(item, headers)
       }
@@ -168,10 +168,8 @@ fn[T] AnthropicClient::api_error_from_response(
 ) -> ApiError {
   ignore(self)
   let body = resp.text()
-  let parsed : @cjson.Json? = Option::Some(@rjson.parse_json(body)) catch {
-    _ => Option::None
-  }
-  ApiError::Api(status=resp.status(), body~, parsed~)
+  let parsed : @cjson.Json? = Some(@rjson.parse_json(body)) catch { _ => None }
+  Api(status=resp.status(), body~, parsed~)
 }
 
 ///|

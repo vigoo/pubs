@@ -1,5 +1,4 @@
 import {
-  "moonbitlang/core/json",
   "moonbitlang/core/async/js_async",
   "vigoo/openapi_client_runtime" @runtime,
   "vigoo/openapi_client_runtime/transport/js_fetch",

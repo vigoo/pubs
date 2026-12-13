@@ -360,3 +360,94 @@ test "Backup & Restore modal enforces editor gating, ReplaceAll confirmation, an
   assert_eq(s10.enrichment, NoEnrichment)
   assert_true(s10.toast is Some(_))
 }
+
+///|
+test "AI enrichment per-field checkboxes default to all proposed fields, toggle, clear/all, and recover on Conflict" {
+  let (s0, _) = @state.init_state()
+  let (s1, _) = @state.update(s0, CatalogLoaded(1, sample_snapshot()))
+  let editor_sess : @domain.SessionInfo = {
+    authenticated: true,
+    email: Some("editor@local.test"),
+    name: Some("Local Editor"),
+    picture: None,
+    can_edit: true,
+  }
+  let (s2, _) = @state.update(s1, SessionLoaded(1, editor_sess))
+  let (s3, _) = @state.update(s2, SelectPlace("p1"))
+  let prop : @domain.EnrichmentProposal = {
+    job_id: "job-1",
+    summary: "Found website, notes, and Google Place ID",
+    patch: {
+      ..@domain.PlacePatch::keep_all(),
+      website: Set("https://blackislebar.example"),
+      notes: Set("Great craft beer taproom"),
+    },
+    google_place_id: Some("ChIJ_TEST_123"),
+    google_maps_uri: None,
+    google_primary_type: None,
+    google_types: [],
+    has_changes: true,
+    sources_consulted: ["https://blackislebar.example"],
+    warnings: [],
+    generated_at: "2026-12-13T10:00:00Z",
+  }
+  // Pending enrichment arrives with all 3 proposed fields selected by default
+  let (s4, _) = @state.update(s3, EnrichmentLoaded("p1", 1, Some(prop)))
+  assert_eq(
+    s4.enrichment,
+    ProposalReady("p1", prop, ["website", "notes", "google_place_id"]),
+  )
+  // Clear all -> ApplyEnrichment is a no-op (blocked)
+  let (s_none, _) = @state.update(s4, ClearEnrichFields)
+  assert_eq(s_none.enrichment, ProposalReady("p1", prop, []))
+  let (_, e_empty) = @state.update(s_none, ApplyEnrichment("p1"))
+  assert_eq(e_empty, [])
+  // Select all -> toggle off google_place_id -> apply sends only ["website", "notes"]
+  let (s_all, _) = @state.update(s_none, SelectAllEnrichFields)
+  assert_eq(
+    s_all.enrichment,
+    ProposalReady("p1", prop, ["website", "notes", "google_place_id"]),
+  )
+  // First try applying all -> Conflict keeps ProposalReady so editor can uncheck colliding field
+  let (s_try_all, e_try_all) = @state.update(s_all, ApplyEnrichment("p1"))
+  assert_eq(
+    e_try_all,
+    [ApplyEnrichment("p1", 2, Some(["website", "notes", "google_place_id"]))],
+  )
+  let (s_conflict, _) = @state.update(
+    s_try_all,
+    EnrichmentApplyFailed("p1", 2, Conflict("Duplicate google_place_id")),
+  )
+  assert_eq(
+    s_conflict.enrichment,
+    ProposalReady("p1", prop, ["website", "notes", "google_place_id"]),
+  )
+  assert_true(s_conflict.toast is Some(_))
+  // Uncheck google_place_id and re-apply
+  let (s_sub, _) = @state.update(
+    s_conflict,
+    ToggleEnrichField("google_place_id"),
+  )
+  assert_eq(s_sub.enrichment, ProposalReady("p1", prop, ["website", "notes"]))
+  let (_, e_sub) = @state.update(s_sub, ApplyEnrichment("p1"))
+  assert_eq(e_sub, [ApplyEnrichment("p1", 3, Some(["website", "notes"]))])
+}
+
+///|
+test "StartLogin probes local auth on localhost and navigates directly on non-localhost" {
+  // Production: immediate OIDC navigation
+  let (s_prod, _) = @state.init_state(is_localhost=false)
+  let (_, e_prod) = @state.update(s_prod, StartLogin)
+  assert_eq(e_prod, [NavigateSameOrigin("/auth/login")])
+  // Localhost: probes /auth/login first
+  let (s_loc, _) = @state.init_state(is_localhost=true)
+  let (_, e_probe) = @state.update(s_loc, StartLogin)
+  assert_eq(e_probe, [ProbeLocalLogin])
+  // When local Golem uses testSessionHeaderName (no OIDC redirect), activates X-Test-Auth
+  let (s_test, e_test) = @state.update(s_loc, LocalLoginProbed(false))
+  assert_eq(s_test.session_request_id, 2)
+  assert_eq(e_test, [SetLocalTestAuth(true), LoadSession(2)])
+  // When local Golem has an OIDC securityScheme configured, redirects to /auth/login
+  let (_, e_oidc) = @state.update(s_loc, LocalLoginProbed(true))
+  assert_eq(e_oidc, [NavigateSameOrigin("/auth/login")])
+}

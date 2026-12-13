@@ -1,12 +1,20 @@
 // Generated using `moon info`, DON'T EDIT IT
 package "vigoo/pubs_ingest/csv"
 
-// Values
-pub fn parse_records(String) -> Array[Map[String, String]]
+import {
+  "moonbitlang/core/debug",
+}
 
-pub fn parse_rows(String) -> Array[Array[String]]
+// Values
+pub fn parse_records(String) -> Array[Map[String, String]] raise CsvError
+
+pub fn parse_rows(String) -> Array[Array[String]] raise CsvError
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror CsvError {
+  ParseError(String)
+}
 
 // Types and methods
 

@@ -129,9 +129,9 @@ pub(all) enum EnrichmentUiState {
   NoEnrichment
   LoadingEnrichment(String)
   RunningEnrichment(String)
-  ProposalReady(String, @domain.EnrichmentProposal)
-  ApplyingEnrichment(String, @domain.EnrichmentProposal)
-  DiscardingEnrichment(String, @domain.EnrichmentProposal)
+  ProposalReady(String, @domain.EnrichmentProposal, Array[String])
+  ApplyingEnrichment(String, @domain.EnrichmentProposal, Array[String])
+  DiscardingEnrichment(String, @domain.EnrichmentProposal, Array[String])
   EnrichmentError(String, String)
 }
 
@@ -342,6 +342,7 @@ pub(all) enum Effect {
   RestorePlaceFocus(String)
   SetBodyDetailOpen(Bool)
   NavigateSameOrigin(String)
+  ProbeLocalLogin
   SetLocalTestAuth(Bool)
   ReadCsvFile(Int32, String)
   ReadBackupJsonFile(Int32, Int32, String)
@@ -355,7 +356,7 @@ pub(all) enum Effect {
   LoadTombstones(Int32)
   LoadPendingEnrichment(String, Int32)
   EnrichPlace(String, Int32)
-  ApplyEnrichment(String, Int32)
+  ApplyEnrichment(String, Int32, Array[String]?)
   DiscardEnrichment(String, Int32)
   QuickAddPreview(Int32, @domain.QuickAddRequest)
   QuickAddCommit(Int32, @domain.QuickAddDraft)
@@ -377,6 +378,7 @@ pub(all) enum Msg {
   SessionLoaded(Int32, @domain.SessionInfo)
   SessionLoadFailed(Int32, @domain.RepoError)
   StartLogin
+  LocalLoginProbed(Bool)
   DevSignInLocal
   DevSignOutLocal
   SetWorkspaceMode(@domain.WorkspaceMode)
@@ -426,6 +428,9 @@ pub(all) enum Msg {
   EnrichmentLoadFailed(String, Int32, @domain.RepoError)
   EnrichmentGenerated(String, Int32, @domain.EnrichmentProposal)
   EnrichmentFailed(String, Int32, @domain.RepoError)
+  ToggleEnrichField(String)
+  SelectAllEnrichFields
+  ClearEnrichFields
   ApplyEnrichment(String)
   EnrichmentApplied(Int32, @domain.Place)
   EnrichmentApplyFailed(String, Int32, @domain.RepoError)

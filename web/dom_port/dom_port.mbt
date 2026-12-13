@@ -112,7 +112,7 @@ extern "js" fn ffi_set_local_test_auth(enabled : Bool) -> Unit =
   #|      window.sessionStorage.setItem(
   #|        "pubs_local_test_auth",
   #|        JSON.stringify({
-  #|          sub: "local-dev-editor",
+  #|          subject: "local-dev-editor",
   #|          email: "editor@local.test",
   #|          email_verified: true,
   #|          name: "Local Editor",
@@ -248,8 +248,42 @@ pub fn is_localhost() -> Bool {
 }
 
 ///|
+/// Probe `/auth/login` on localhost with `redirect: "manual"` to detect whether
+/// a real OIDC security scheme (3xx / opaqueredirect) or Golem's built-in
+/// `testSessionHeaderName: X-Test-Auth` (401 without redirect) is configured.
+extern "js" fn ffi_probe_local_login(on_result : (Bool) -> Unit) -> Unit =
+  #|(onResult) => {
+  #|  try {
+  #|    const h = (window.location && window.location.hostname || "").toLowerCase();
+  #|    if (h !== "localhost" && !h.endsWith(".localhost")) {
+  #|      onResult(true);
+  #|      return;
+  #|    }
+  #|    fetch("/auth/login", {
+  #|      method: "GET",
+  #|      credentials: "same-origin",
+  #|      redirect: "manual",
+  #|    })
+  #|      .then((resp) => {
+  #|        const isRedirect =
+  #|          resp.type === "opaqueredirect" ||
+  #|          (resp.status >= 300 && resp.status < 400);
+  #|        onResult(isRedirect);
+  #|      })
+  #|      .catch(() => onResult(false));
+  #|  } catch (_) {
+  #|    onResult(false);
+  #|  }
+  #|}
+
+///|
 pub fn set_local_test_auth(enabled : Bool) -> Unit {
   ffi_set_local_test_auth(enabled)
+}
+
+///|
+pub fn probe_local_login(on_result : (Bool) -> Unit) -> Unit {
+  ffi_probe_local_login(on_result)
 }
 
 ///|

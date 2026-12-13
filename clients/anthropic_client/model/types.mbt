@@ -41,8 +41,8 @@ pub impl @cjson.ToJson for WebSearchTool with fn to_json(self : WebSearchTool) -
   let _ = __obj.opt_field(
     "max_uses",
     match self.max_uses {
-      Option::Some(__fv) => Option::Some(@rjson.write_int32(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_int32(__fv))
+      None => None
     },
   )
   __obj.build()
@@ -141,16 +141,16 @@ pub impl @cjson.ToJson for CreateMessageRequest with fn to_json(
   let _ = __obj.opt_field(
     "system",
     match self.system {
-      Option::Some(__fv) => Option::Some(@rjson.write_string(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_string(__fv))
+      None => None
     },
   )
   let _ = __obj.opt_field(
     "tools",
     match self.tools {
-      Option::Some(__fv) =>
-        Option::Some(@cjson.Json::array(__fv.map(__ev_0 => __ev_0.to_json())))
-      Option::None => Option::None
+      Some(__fv) =>
+        Some(@cjson.Json::array(__fv.map(__ev_0 => __ev_0.to_json())))
+      None => None
     },
   )
   let _ = __obj.field(
@@ -200,22 +200,22 @@ pub impl @cjson.ToJson for Citation with fn to_json(self : Citation) -> @cjson.J
   let _ = __obj.opt_field(
     "type",
     match self.type_ {
-      Option::Some(__fv) => Option::Some(@rjson.write_string(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_string(__fv))
+      None => None
     },
   )
   let _ = __obj.opt_field(
     "url",
     match self.url {
-      Option::Some(__fv) => Option::Some(@rjson.write_string(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_string(__fv))
+      None => None
     },
   )
   let _ = __obj.opt_field(
     "title",
     match self.title {
-      Option::Some(__fv) => Option::Some(@rjson.write_string(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_string(__fv))
+      None => None
     },
   )
   __obj.build()
@@ -263,22 +263,22 @@ pub impl @cjson.ToJson for WebSearchResultItem with fn to_json(
   let _ = __obj.opt_field(
     "type",
     match self.type_ {
-      Option::Some(__fv) => Option::Some(@rjson.write_string(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_string(__fv))
+      None => None
     },
   )
   let _ = __obj.opt_field(
     "url",
     match self.url {
-      Option::Some(__fv) => Option::Some(@rjson.write_string(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_string(__fv))
+      None => None
     },
   )
   let _ = __obj.opt_field(
     "title",
     match self.title {
-      Option::Some(__fv) => Option::Some(@rjson.write_string(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_string(__fv))
+      None => None
     },
   )
   __obj.build()
@@ -336,30 +336,30 @@ pub impl @cjson.ToJson for ResponseContentBlock with fn to_json(
   let _ = __obj.opt_field(
     "type",
     match self.type_ {
-      Option::Some(__fv) => Option::Some(@rjson.write_string(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_string(__fv))
+      None => None
     },
   )
   let _ = __obj.opt_field(
     "text",
     match self.text {
-      Option::Some(__fv) => Option::Some(@rjson.write_string(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_string(__fv))
+      None => None
     },
   )
   let _ = __obj.opt_field(
     "citations",
     match self.citations {
-      Option::Some(__fv) =>
-        Option::Some(@cjson.Json::array(__fv.map(__ev_0 => __ev_0.to_json())))
-      Option::None => Option::None
+      Some(__fv) =>
+        Some(@cjson.Json::array(__fv.map(__ev_0 => __ev_0.to_json())))
+      None => None
     },
   )
   let _ = __obj.opt_field(
     "content",
     match self.content {
-      Option::Some(__fv) => Option::Some(__fv)
-      Option::None => Option::None
+      Some(__fv) => Some(__fv)
+      None => None
     },
   )
   __obj.build()
@@ -396,8 +396,8 @@ pub impl @cjson.ToJson for AnthropicError with fn to_json(self : AnthropicError)
   let _ = __obj.opt_field(
     "message",
     match self.message {
-      Option::Some(__fv) => Option::Some(@rjson.write_string(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_string(__fv))
+      None => None
     },
   )
   __obj.build()
@@ -451,16 +451,16 @@ pub impl @cjson.ToJson for MessageResponse with fn to_json(
   let _ = __obj.opt_field(
     "content",
     match self.content {
-      Option::Some(__fv) =>
-        Option::Some(@cjson.Json::array(__fv.map(__ev_0 => __ev_0.to_json())))
-      Option::None => Option::None
+      Some(__fv) =>
+        Some(@cjson.Json::array(__fv.map(__ev_0 => __ev_0.to_json())))
+      None => None
     },
   )
   let _ = __obj.opt_field(
     "error",
     match self.error {
-      Option::Some(__fv) => Option::Some(__fv.to_json())
-      Option::None => Option::None
+      Some(__fv) => Some(__fv.to_json())
+      None => None
     },
   )
   __obj.build()

@@ -292,7 +292,7 @@ async fn run_push(m : @argparse.Matches) -> Unit {
   hdrs.set("Accept", "application/json")
   if !test_auth_email.is_empty() {
     let auth_json : Json = {
-      "sub": "cli-push",
+      "subject": "cli-push",
       "email": ToJson::to_json(test_auth_email),
       "email_verified": ToJson::to_json(true),
       "name": "CLI Push",

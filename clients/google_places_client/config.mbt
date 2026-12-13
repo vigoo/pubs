@@ -37,12 +37,12 @@ pub(all) struct ClientConfig {
 /// Construct a `ClientConfig` with defaults from the OpenAPI spec.
 pub fn ClientConfig::new(
   base_url~ : String = "https://places.googleapis.com",
-  auth~ : Auth = Auth::None,
+  auth~ : Auth = None,
   default_headers? : @runtime.Headers,
 ) -> ClientConfig {
   let headers = match default_headers {
-    Option::Some(h) => h.copy()
-    Option::None => @runtime.Headers::new()
+    Some(h) => h.copy()
+    None => @runtime.Headers::new()
   }
   { base_url, auth, default_headers: headers, }
 }

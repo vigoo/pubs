@@ -14,5 +14,5 @@ keywords = [ ]
 description = "Generated MoonBit client for OpenAI Responses API - Web Search Subset."
 
 import {
-  "vigoo/openapi_client_runtime@0.1.0",
+  "vigoo/openapi_client_runtime@0.1.1",
 }

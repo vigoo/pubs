@@ -286,101 +286,91 @@ fn from_output_create_place(
 }
 
 ///|
+fn to_input_string_patch(
+  p : @domain.PatchField[String],
+) -> @pubs_model.InputStringPatch {
+  match p {
+    Keep => @pubs_model.InputStringPatch::Keep
+    Set(v) => @pubs_model.InputStringPatch::Set(v)
+    Clear => @pubs_model.InputStringPatch::Clear
+  }
+}
+
+///|
+fn to_input_geo_patch(
+  p : @domain.PatchField[@domain.GeoPoint],
+) -> @pubs_model.InputGeoPointPatch {
+  match p {
+    Keep => @pubs_model.InputGeoPointPatch::Keep
+    Set(v) => @pubs_model.InputGeoPointPatch::Set(to_input_geo(v))
+    Clear => @pubs_model.InputGeoPointPatch::Clear
+  }
+}
+
+///|
 fn to_input_patch(patch : @domain.PlacePatch) -> @pubs_model.InputPlacePatch {
   {
-    address: ToJson::to_json(patch.address),
-    business_status: ToJson::to_json(patch.business_status),
+    address: to_input_string_patch(patch.address),
+    business_status: to_input_string_patch(patch.business_status),
     category: patch.category.map(to_input_category),
-    city: ToJson::to_json(patch.city),
-    country: ToJson::to_json(patch.country),
+    city: to_input_string_patch(patch.city),
+    country: to_input_string_patch(patch.country),
     flags: patch.flags,
-    location: ToJson::to_json(patch.location),
+    location: to_input_geo_patch(patch.location),
     name: patch.name,
-    notes: ToJson::to_json(patch.notes),
+    notes: to_input_string_patch(patch.notes),
     status: patch.status.map(to_input_status),
-    website: ToJson::to_json(patch.website),
+    website: to_input_string_patch(patch.website),
   }
 }
 
 ///|
-fn decode_string_patch(
-  raw : @pubs_model.OutputStringPatch,
-) -> Result[@domain.PatchField[String], @domain.RepoError] {
-  let parsed : @domain.PatchField[String] = @json.from_json(raw) catch {
-    err => return Err(Decode("Invalid string patch from server: \{err}"))
+fn from_output_string_patch(
+  p : @pubs_model.OutputStringPatch,
+) -> @domain.PatchField[String] {
+  match p {
+    @pubs_model.OutputStringPatch::Keep => Keep
+    @pubs_model.OutputStringPatch::Set(v) => Set(v)
+    @pubs_model.OutputStringPatch::Clear => Clear
   }
-  Ok(parsed)
 }
 
 ///|
-fn decode_geo_patch(
-  raw : @pubs_model.OutputGeoPointPatch,
-) -> Result[@domain.PatchField[@domain.GeoPoint], @domain.RepoError] {
-  let parsed : @domain.PatchField[@domain.GeoPoint] = @json.from_json(raw) catch {
-    err => return Err(Decode("Invalid location patch from server: \{err}"))
+fn from_output_geo_patch(
+  p : @pubs_model.OutputGeoPointPatch,
+) -> @domain.PatchField[@domain.GeoPoint] {
+  match p {
+    @pubs_model.OutputGeoPointPatch::Keep => Keep
+    @pubs_model.OutputGeoPointPatch::Set(v) => Set(from_output_geo(v))
+    @pubs_model.OutputGeoPointPatch::Clear => Clear
   }
-  Ok(parsed)
 }
 
 ///|
-fn from_output_patch(
-  patch : @pubs_model.OutputPlacePatch,
-) -> Result[@domain.PlacePatch, @domain.RepoError] {
-  let city = match decode_string_patch(patch.city) {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let country = match decode_string_patch(patch.country) {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let address = match decode_string_patch(patch.address) {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let location = match decode_geo_patch(patch.location) {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let website = match decode_string_patch(patch.website) {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let business_status = match decode_string_patch(patch.business_status) {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  let notes = match decode_string_patch(patch.notes) {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
-  Ok({
+fn from_output_patch(patch : @pubs_model.OutputPlacePatch) -> @domain.PlacePatch {
+  {
     name: patch.name,
     category: patch.category.map(from_output_category),
     status: patch.status.map(from_output_status),
-    city,
-    country,
-    address,
-    location,
-    website,
-    business_status,
+    city: from_output_string_patch(patch.city),
+    country: from_output_string_patch(patch.country),
+    address: from_output_string_patch(patch.address),
+    location: from_output_geo_patch(patch.location),
+    website: from_output_string_patch(patch.website),
+    business_status: from_output_string_patch(patch.business_status),
     flags: patch.flags,
-    notes,
-  })
+    notes: from_output_string_patch(patch.notes),
+  }
 }
 
 ///|
 fn from_output_enrichment_proposal(
   p : @pubs_model.OutputEnrichmentProposal,
 ) -> Result[@domain.EnrichmentProposal, @domain.RepoError] {
-  let patch = match from_output_patch(p.patch) {
-    Ok(v) => v
-    Err(e) => return Err(e)
-  }
   Ok({
     job_id: p.job_id,
     summary: p.summary,
-    patch,
+    patch: from_output_patch(p.patch),
     google_place_id: p.google_place_id,
     google_maps_uri: p.google_maps_uri,
     google_primary_type: p.google_primary_type,
@@ -701,12 +691,16 @@ pub impl CatalogRepository for GolemHttpRepository with fn load_enrichment(
 pub impl CatalogRepository for GolemHttpRepository with fn apply_enrichment(
   self : GolemHttpRepository,
   id : String,
+  selected_fields : Array[String]?,
   on_done : (Result[@domain.Place, @domain.RepoError]) -> Unit,
 ) -> Unit {
   let client = self.client
+  let body : @pubs_model.CatalogAgentApplyEnrichmentBody = {
+    request: { selected_fields, },
+  }
   spawn_api_call(
     async fn() {
-      let place = client.catalog_agent_apply_enrichment(id~) catch {
+      let place = client.catalog_agent_apply_enrichment(id~, body~) catch {
         err => return Err(map_api_error(err))
       }
       Ok(from_output_place(place))

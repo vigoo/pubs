@@ -1200,6 +1200,41 @@ body.detail-open .maplibregl-ctrl-bottom-right {
   color: var(--text-primary);
 }
 
+.diff-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.diff-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.diff-link-btn {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  padding: 2px 7px;
+  cursor: pointer;
+}
+
+.diff-link-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-primary);
+}
+
+.diff-link-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .diff-list {
   display: flex;
   flex-direction: column;
@@ -1211,6 +1246,41 @@ body.detail-open .maplibregl-ctrl-bottom-right {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.diff-row.diff-selectable {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 9px;
+  cursor: pointer;
+  min-height: 44px;
+  transition: opacity 0.12s ease, border-color 0.12s ease;
+}
+
+.diff-row.diff-selectable:hover {
+  border-color: rgba(129, 140, 248, 0.55);
+}
+
+.diff-row.diff-selectable.unchecked {
+  opacity: 0.52;
+  border-style: dashed;
+}
+
+.diff-checkbox {
+  margin-top: 2px;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  accent-color: var(--amber);
+  cursor: pointer;
+}
+
+.diff-body {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 3px;

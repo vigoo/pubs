@@ -122,9 +122,9 @@ fn view_auth_editor_bar(
         @html.button(
           type_="button",
           class="editor-btn subtle",
-          title="Exit local dev editor mode",
+          title="Sign out of local session",
           on_click=emit(DevSignOutLocal),
-          "Exit",
+          "Sign out",
         ),
       )
     }
@@ -137,29 +137,36 @@ fn view_auth_editor_bar(
     ])
   } else if s.session.authenticated {
     let who = s.session.email.unwrap_or("Signed in")
-    @html.div(class="editor-bar", [
+    let ro_children : Array[@html.Html] = [
       @html.span(class="editor-readonly", "\{who} · Read-only"),
-    ])
+    ]
+    if s.is_localhost {
+      ro_children.push(
+        @html.button(
+          type_="button",
+          class="editor-btn subtle",
+          title="Sign out of local session",
+          on_click=emit(DevSignOutLocal),
+          "Sign out",
+        ),
+      )
+    }
+    @html.div(class="editor-bar", ro_children)
   } else {
+    let sign_in_title = if s.is_localhost {
+      "Sign in (automatically uses local Golem X-Test-Auth or configured OIDC)"
+    } else {
+      "Sign in with Google"
+    }
     let auth_btns : Array[@html.Html] = [
       @html.button(
         type_="button",
-        class="editor-btn",
+        class="editor-btn primary",
+        title=sign_in_title,
         on_click=emit(StartLogin),
         "Sign in",
       ),
     ]
-    if s.is_localhost {
-      auth_btns.push(
-        @html.button(
-          type_="button",
-          class="editor-btn primary",
-          title="Sign in as allowlisted local dev editor (localhost only)",
-          on_click=emit(DevSignInLocal),
-          "Dev Editor",
-        ),
-      )
-    }
     @html.div(class="editor-bar", [
       @html.span(class="editor-readonly", "Public Atlas"),
       @html.div(class="editor-toolbar", auth_btns),

@@ -37,15 +37,15 @@ pub impl @cjson.ToJson for LocalizedText with fn to_json(self : LocalizedText) -
   let _ = __obj.opt_field(
     "text",
     match self.text {
-      Option::Some(__fv) => Option::Some(@rjson.write_string(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_string(__fv))
+      None => None
     },
   )
   let _ = __obj.opt_field(
     "languageCode",
     match self.language_code {
-      Option::Some(__fv) => Option::Some(@rjson.write_string(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_string(__fv))
+      None => None
     },
   )
   __obj.build()
@@ -86,15 +86,15 @@ pub impl @cjson.ToJson for LatLng with fn to_json(self : LatLng) -> @cjson.Json 
   let _ = __obj.opt_field(
     "latitude",
     match self.latitude {
-      Option::Some(__fv) => Option::Some(@rjson.write_double(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_double(__fv))
+      None => None
     },
   )
   let _ = __obj.opt_field(
     "longitude",
     match self.longitude {
-      Option::Some(__fv) => Option::Some(@rjson.write_double(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_double(__fv))
+      None => None
     },
   )
   __obj.build()
@@ -165,8 +165,8 @@ pub impl @cjson.ToJson for LocationBias with fn to_json(self : LocationBias) -> 
   let _ = __obj.opt_field(
     "circle",
     match self.circle {
-      Option::Some(__fv) => Option::Some(__fv.to_json())
-      Option::None => Option::None
+      Some(__fv) => Some(__fv.to_json())
+      None => None
     },
   )
   __obj.build()
@@ -219,15 +219,15 @@ pub impl @cjson.ToJson for SearchTextRequest with fn to_json(
   let _ = __obj.opt_field(
     "pageSize",
     match self.page_size {
-      Option::Some(__fv) => Option::Some(@rjson.write_int32(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_int32(__fv))
+      None => None
     },
   )
   let _ = __obj.opt_field(
     "locationBias",
     match self.location_bias {
-      Option::Some(__fv) => Option::Some(__fv.to_json())
-      Option::None => Option::None
+      Some(__fv) => Some(__fv.to_json())
+      None => None
     },
   )
   __obj.build()
@@ -284,32 +284,32 @@ pub impl @cjson.ToJson for AddressComponent with fn to_json(
   let _ = __obj.opt_field(
     "longText",
     match self.long_text {
-      Option::Some(__fv) => Option::Some(@rjson.write_string(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_string(__fv))
+      None => None
     },
   )
   let _ = __obj.opt_field(
     "shortText",
     match self.short_text {
-      Option::Some(__fv) => Option::Some(@rjson.write_string(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_string(__fv))
+      None => None
     },
   )
   let _ = __obj.opt_field(
     "types",
     match self.types {
-      Option::Some(__fv) =>
-        Option::Some(
+      Some(__fv) =>
+        Some(
           @cjson.Json::array(__fv.map(__ev_0 => @rjson.write_string(__ev_0))),
         )
-      Option::None => Option::None
+      None => None
     },
   )
   let _ = __obj.opt_field(
     "languageCode",
     match self.language_code {
-      Option::Some(__fv) => Option::Some(@rjson.write_string(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_string(__fv))
+      None => None
     },
   )
   __obj.build()
@@ -429,82 +429,82 @@ pub impl @cjson.ToJson for Place with fn to_json(self : Place) -> @cjson.Json {
   let _ = __obj.opt_field(
     "name",
     match self.name {
-      Option::Some(__fv) => Option::Some(@rjson.write_string(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_string(__fv))
+      None => None
     },
   )
   let _ = __obj.opt_field(
     "id",
     match self.id {
-      Option::Some(__fv) => Option::Some(@rjson.write_string(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_string(__fv))
+      None => None
     },
   )
   let _ = __obj.opt_field(
     "displayName",
     match self.display_name {
-      Option::Some(__fv) => Option::Some(__fv.to_json())
-      Option::None => Option::None
+      Some(__fv) => Some(__fv.to_json())
+      None => None
     },
   )
   let _ = __obj.opt_field(
     "primaryType",
     match self.primary_type {
-      Option::Some(__fv) => Option::Some(@rjson.write_string(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_string(__fv))
+      None => None
     },
   )
   let _ = __obj.opt_field(
     "types",
     match self.types {
-      Option::Some(__fv) =>
-        Option::Some(
+      Some(__fv) =>
+        Some(
           @cjson.Json::array(__fv.map(__ev_0 => @rjson.write_string(__ev_0))),
         )
-      Option::None => Option::None
+      None => None
     },
   )
   let _ = __obj.opt_field(
     "formattedAddress",
     match self.formatted_address {
-      Option::Some(__fv) => Option::Some(@rjson.write_string(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_string(__fv))
+      None => None
     },
   )
   let _ = __obj.opt_field(
     "addressComponents",
     match self.address_components {
-      Option::Some(__fv) =>
-        Option::Some(@cjson.Json::array(__fv.map(__ev_0 => __ev_0.to_json())))
-      Option::None => Option::None
+      Some(__fv) =>
+        Some(@cjson.Json::array(__fv.map(__ev_0 => __ev_0.to_json())))
+      None => None
     },
   )
   let _ = __obj.opt_field(
     "location",
     match self.location {
-      Option::Some(__fv) => Option::Some(__fv.to_json())
-      Option::None => Option::None
+      Some(__fv) => Some(__fv.to_json())
+      None => None
     },
   )
   let _ = __obj.opt_field(
     "googleMapsUri",
     match self.google_maps_uri {
-      Option::Some(__fv) => Option::Some(@rjson.write_string(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_string(__fv))
+      None => None
     },
   )
   let _ = __obj.opt_field(
     "websiteUri",
     match self.website_uri {
-      Option::Some(__fv) => Option::Some(@rjson.write_string(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_string(__fv))
+      None => None
     },
   )
   let _ = __obj.opt_field(
     "businessStatus",
     match self.business_status {
-      Option::Some(__fv) => Option::Some(@rjson.write_string(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_string(__fv))
+      None => None
     },
   )
   __obj.build()
@@ -549,9 +549,9 @@ pub impl @cjson.ToJson for SearchTextResponse with fn to_json(
   let _ = __obj.opt_field(
     "places",
     match self.places {
-      Option::Some(__fv) =>
-        Option::Some(@cjson.Json::array(__fv.map(__ev_0 => __ev_0.to_json())))
-      Option::None => Option::None
+      Some(__fv) =>
+        Some(@cjson.Json::array(__fv.map(__ev_0 => __ev_0.to_json())))
+      None => None
     },
   )
   __obj.build()

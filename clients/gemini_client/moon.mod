@@ -14,5 +14,5 @@ keywords = [ ]
 description = "Generated MoonBit client for Google Gemini API - GenerateContent Grounded Search Subset."
 
 import {
-  "vigoo/openapi_client_runtime@0.1.0",
+  "vigoo/openapi_client_runtime@0.1.1",
 }

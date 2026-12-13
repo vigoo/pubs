@@ -616,10 +616,185 @@ pub fn PubAgent::set_pending_enrichment(
 }
 
 ///|
-/// Apply the stored pending AI enrichment proposal to this pub, marking `Agent`
-/// provenance and clearing the pending proposal (internal/admin only).
+/// Filter an `EnrichmentProposal` down to only the selected field keys (`None` = all).
+/// Returns `(filtered_patch, next_gp_id, next_gp_maps, next_gp_pt, next_gp_types, applied_keys)`.
+fn filter_enrichment_proposal(
+  pub_id : String,
+  current : Place,
+  proposal : EnrichmentProposal,
+  selected_fields : Array[String]?,
+) -> Result[
+  (PlacePatch, String?, String?, String?, Array[String], Array[String]),
+  ApiError,
+] {
+  let normalized = match
+    @domain.normalize_selected_enrichment_fields(selected_fields) {
+    Ok(v) => v
+    Err(msg) => return Err(Validation(msg))
+  }
+  let sel = fn(key : String) -> Bool {
+    @domain.enrichment_field_selected(normalized, key)
+  }
+  let applied : Array[String] = []
+  let p = proposal.patch
+  let name : String? = if sel("name") && p.name is Some(n) {
+    applied.push("name")
+    Some(n)
+  } else {
+    None
+  }
+  let category : PlaceCategory? = if sel("category") && p.category is Some(c) {
+    applied.push("category")
+    Some(c)
+  } else {
+    None
+  }
+  let status : PlaceStatus? = if sel("status") && p.status is Some(st) {
+    applied.push("status")
+    Some(st)
+  } else {
+    None
+  }
+  let city : StringPatch = if sel("city") && p.city != Keep {
+    applied.push("city")
+    p.city
+  } else {
+    Keep
+  }
+  let country : StringPatch = if sel("country") && p.country != Keep {
+    applied.push("country")
+    p.country
+  } else {
+    Keep
+  }
+  let address : StringPatch = if sel("address") && p.address != Keep {
+    applied.push("address")
+    p.address
+  } else {
+    Keep
+  }
+  let location : GeoPointPatch = if sel("location") && p.location != Keep {
+    applied.push("location")
+    p.location
+  } else {
+    Keep
+  }
+  let website : StringPatch = if sel("website") && p.website != Keep {
+    applied.push("website")
+    p.website
+  } else {
+    Keep
+  }
+  let business_status : StringPatch = if sel("business_status") &&
+    p.business_status != Keep {
+    applied.push("business_status")
+    p.business_status
+  } else {
+    Keep
+  }
+  let flags : Array[String]? = if sel("flags") && p.flags is Some(fl) {
+    applied.push("flags")
+    Some(fl)
+  } else {
+    None
+  }
+  let notes : StringPatch = if sel("notes") && p.notes != Keep {
+    applied.push("notes")
+    p.notes
+  } else {
+    Keep
+  }
+  let next_gp_id = if !sel("google_place_id") || pub_id.has_prefix("google:") {
+    current.google_place_id
+  } else {
+    match proposal.google_place_id {
+      Some(gid) => {
+        let t = gid.trim().to_owned()
+        if @domain.is_safe_google_place_id(t) && current.google_place_id != Some(t) {
+          applied.push("google_place_id")
+          Some(t)
+        } else {
+          current.google_place_id
+        }
+      }
+      None => current.google_place_id
+    }
+  }
+  let next_gp_maps = if !sel("google_maps_uri") {
+    current.google_maps_uri
+  } else {
+    match proposal.google_maps_uri {
+      Some(u) =>
+        match safe_http_url(u) {
+          Some(clean) if current.google_maps_uri != Some(clean) => {
+            applied.push("google_maps_uri")
+            Some(clean)
+          }
+          _ => current.google_maps_uri
+        }
+      None => current.google_maps_uri
+    }
+  }
+  let next_gp_pt = if !sel("google_primary_type") {
+    current.google_primary_type
+  } else {
+    match proposal.google_primary_type {
+      Some(pt) if !pt.trim().is_empty() => {
+        let clean = pt.trim().to_owned()
+        if current.google_primary_type != Some(clean) {
+          applied.push("google_primary_type")
+          Some(clean)
+        } else {
+          current.google_primary_type
+        }
+      }
+      _ => current.google_primary_type
+    }
+  }
+  let clean_types = @domain.normalize_google_types(proposal.google_types)
+  let next_gp_types = if sel("google_types") &&
+    !clean_types.is_empty() &&
+    clean_types != current.google_types {
+    applied.push("google_types")
+    clean_types
+  } else {
+    current.google_types
+  }
+  if applied.is_empty() {
+    return Err(Validation("None of the selected fields have proposed changes"))
+  }
+  let filtered_patch : PlacePatch = {
+    name,
+    category,
+    status,
+    city,
+    country,
+    address,
+    location,
+    website,
+    business_status,
+    flags,
+    notes,
+  }
+  Ok(
+    (
+      filtered_patch,
+      next_gp_id,
+      next_gp_maps,
+      next_gp_pt,
+      next_gp_types,
+      applied,
+    ),
+  )
+}
+
+///|
+/// Apply the stored pending AI enrichment proposal (or a selected subset of its
+/// fields) to this pub, marking `Agent` provenance and clearing the pending proposal
+/// (internal/admin only).
 pub fn PubAgent::apply_pending_enrichment(
   self : Self,
+  selected_fields : Array[String]?,
   actor : String,
   principal : @common.Principal,
 ) -> Result[Place, ApiError] {
@@ -642,47 +817,26 @@ pub fn PubAgent::apply_pending_enrichment(
       Validation("Pending enrichment proposal contains no field changes to apply"),
     )
   }
+  let (
+    filtered_patch,
+    next_gp_id,
+    next_gp_maps,
+    next_gp_pt,
+    next_gp_types,
+    applied_keys,
+  ) = match
+    filter_enrichment_proposal(self.id, current, proposal, selected_fields) {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
   let patched = match
-    apply_place_patch(current, proposal.patch, mark_manual=true) {
+    apply_place_patch(current, filtered_patch, mark_manual=true) {
     Ok(p) => p
     Err(e) => return Err(e)
   }
   let next_sources = patched.sources.copy()
   if !next_sources.contains(Agent) {
     next_sources.push(Agent)
-  }
-  let next_gp_id = if self.id.has_prefix("google:") {
-    patched.google_place_id
-  } else {
-    match proposal.google_place_id {
-      Some(gid) => {
-        let t = gid.trim().to_owned()
-        if @domain.is_safe_google_place_id(t) {
-          Some(t)
-        } else {
-          patched.google_place_id
-        }
-      }
-      None => patched.google_place_id
-    }
-  }
-  let next_gp_maps = match proposal.google_maps_uri {
-    Some(u) =>
-      match safe_http_url(u) {
-        Some(clean) => Some(clean)
-        None => patched.google_maps_uri
-      }
-    None => patched.google_maps_uri
-  }
-  let next_gp_pt = match proposal.google_primary_type {
-    Some(pt) if !pt.trim().is_empty() => Some(pt.trim().to_owned())
-    _ => patched.google_primary_type
-  }
-  let clean_types = @domain.normalize_google_types(proposal.google_types)
-  let next_gp_types = if !clean_types.is_empty() {
-    clean_types
-  } else {
-    patched.google_types
   }
   let updated : Place = {
     ..patched,
@@ -693,10 +847,11 @@ pub fn PubAgent::apply_pending_enrichment(
     google_types: next_gp_types,
   }
   self.set_state(Active(place=updated, pending_enrichment=None))
+  let applied_summary = applied_keys.join(", ")
   self.append_audit(
     actor,
     EnrichApply,
-    "Applied AI enrichment proposal '\{proposal.job_id}'",
+    "Applied AI enrichment proposal '\{proposal.job_id}' (\{applied_summary})",
   )
   Ok(updated)
 }

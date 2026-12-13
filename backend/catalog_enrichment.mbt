@@ -115,17 +115,24 @@ fn CatalogAgent::check_google_place_id_collision(
 }
 
 ///|
-/// Approve and apply the pending AI enrichment proposal for a venue.
+/// Approve and apply the pending AI enrichment proposal for a venue (all proposed
+/// fields when `request.selected_fields` is omitted, or only the selected fields).
 #derive.endpoint(post="/places/{id}/enrichment/apply")
 #derive.endpoint_auth(true)
 pub async fn CatalogAgent::apply_enrichment(
   self : Self,
   id : String,
+  request : ApplyEnrichmentRequest,
   principal : @common.Principal,
 ) -> Result[Place, ApiError] {
   let actor = match require_editor(principal, self.allowed_editor_emails) {
     Ok(a) => a
     Err(e) => return Err(e)
+  }
+  let selected_fields = match
+    @domain.normalize_selected_enrichment_fields(request.selected_fields) {
+    Ok(v) => v
+    Err(msg) => return Err(Validation(msg))
   }
   let prev = match self.places.get(id) {
     Some(p) if p.status != Deleted => p
@@ -135,7 +142,8 @@ pub async fn CatalogAgent::apply_enrichment(
     Ok(_) => ()
     Err(e) => return Err(e)
   }
-  // Pre-check any proposed google_place_id for collisions before mutating PubAgent
+  // Pre-check any proposed google_place_id for collisions before mutating PubAgent,
+  // only when google_place_id is selected and allowed to change on this venue.
   let pending = match
     PubAgentClient::scoped(id, async fn(pub_agent) {
       pub_agent.get_pending_enrichment()
@@ -147,7 +155,9 @@ pub async fn CatalogAgent::apply_enrichment(
       )
     Err(e) => return Err(e)
   }
-  if pending.google_place_id is Some(gid) {
+  if !id.has_prefix("google:") &&
+    @domain.enrichment_field_selected(selected_fields, "google_place_id") &&
+    pending.google_place_id is Some(gid) {
     match self.check_google_place_id_collision(gid, exclude_pub_id=Some(id)) {
       Err(e) => return Err(e)
       Ok(_) => ()
@@ -155,7 +165,7 @@ pub async fn CatalogAgent::apply_enrichment(
   }
   let updated = match
     PubAgentClient::scoped(id, async fn(pub_agent) {
-      pub_agent.apply_pending_enrichment(actor)
+      pub_agent.apply_pending_enrichment(selected_fields, actor)
     }) {
     Ok(p) => p
     Err(e) => return Err(e)

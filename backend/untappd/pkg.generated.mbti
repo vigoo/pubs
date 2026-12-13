@@ -1,0 +1,56 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "pubs_backend/untappd"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn mask_rss_url(String) -> String
+
+pub fn parse_csv_rows(String) -> Result[Array[Array[String]], String]
+
+pub fn parse_untappd_csv(String) -> Result[Array[ParsedUntappdVenue], String]
+
+pub fn parse_untappd_rss(String) -> Result[Array[ParsedUntappdVenue], String]
+
+pub fn parse_untappd_rss_title(String) -> (String, String, String)?
+
+pub fn parse_untappd_rss_url(String) -> Result[(String, String), String]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct ParsedBeerCheckin {
+  checkin_id : String
+  beer_name : String
+  brewery_name : String
+  beer_type : String
+  abv : Double?
+  rating : Double?
+  serving_type : String?
+  created_at : String
+  checkin_url : String?
+  photo_url : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ParsedUntappdVenue {
+  id : String
+  name : String
+  city : String?
+  country : String?
+  lat : Double?
+  lng : Double?
+  checkins : Array[ParsedBeerCheckin]
+  unique_beers : Int32
+  avg_rating : Double?
+  first_seen : String?
+  last_seen : String?
+  photos : Array[String]
+}
+
+// Type aliases
+
+// Traits

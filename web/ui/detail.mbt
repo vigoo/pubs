@@ -20,36 +20,36 @@ fn safe_external_link(
 }
 
 ///|
-fn render_diff_row(
-  label : String,
-  current_val : String,
-  proposed_val : String,
+fn render_selectable_diff_row(
+  row : @domain.EnrichmentDiffRow,
+  is_checked : Bool,
+  busy : Bool,
+  emit : @cmd.Emit[@state.Msg],
 ) -> @html.Html {
-  @html.div(class="diff-row", [
-    @html.div(class="diff-label", label),
-    @html.div(class="diff-values", [
-      @html.span(class="diff-old", current_val),
-      @html.span(class="diff-arrow", "→"),
-      @html.span(class="diff-new", proposed_val),
+  let cls = if is_checked {
+    "diff-row diff-selectable"
+  } else {
+    "diff-row diff-selectable unchecked"
+  }
+  @html.label(class=cls, [
+    @html.input(
+      input_type=Checkbox,
+      class="diff-checkbox",
+      checked=is_checked,
+      attrs=@html.Attrs::build()
+        .disabled(busy)
+        .aria_label("Include \{row.label}"),
+      on_change=emit.map(_ => ToggleEnrichField(row.key)),
+    ),
+    @html.div(class="diff-body", [
+      @html.div(class="diff-label", row.label),
+      @html.div(class="diff-values", [
+        @html.span(class="diff-old", row.old_value),
+        @html.span(class="diff-arrow", "→"),
+        @html.span(class="diff-new", row.new_value),
+      ]),
     ]),
   ])
-}
-
-///|
-fn string_patch_diff_row(
-  label : String,
-  current : String?,
-  patch : @domain.PatchField[String],
-) -> @html.Html? {
-  let cur_str = match current {
-    Some(s) if !s.trim().is_empty() => s
-    _ => "—"
-  }
-  match patch {
-    Keep => None
-    Clear => Some(render_diff_row(label, cur_str, "(clear)"))
-    Set(v) => Some(render_diff_row(label, cur_str, v))
-  }
 }
 
 ///|
@@ -88,117 +88,21 @@ fn view_enrichment_card(
           ),
         ]),
       ])
-    ProposalReady(eid, prop)
-    | ApplyingEnrichment(eid, prop)
-    | DiscardingEnrichment(eid, prop) if eid == p.id => {
-      let applying = enrichment is ApplyingEnrichment(_, _)
-      let discarding = enrichment is DiscardingEnrichment(_, _)
+    ProposalReady(eid, prop, selected)
+    | ApplyingEnrichment(eid, prop, selected)
+    | DiscardingEnrichment(eid, prop, selected) if eid == p.id => {
+      let applying = enrichment is ApplyingEnrichment(_, _, _)
+      let discarding = enrichment is DiscardingEnrichment(_, _, _)
       let busy = applying || discarding
+      let diff_rows = @domain.build_enrichment_diff_rows(p, prop)
       let rows : Array[@html.Html] = []
-      if prop.patch.name is Some(n) {
-        rows.push(render_diff_row("Name", p.name, n))
-      }
-      if prop.patch.category is Some(c) {
-        rows.push(render_diff_row("Category", p.category.label(), c.label()))
-      }
-      if prop.patch.status is Some(st) {
-        rows.push(render_diff_row("Status", p.status.label(), st.label()))
-      }
-      if string_patch_diff_row("City", p.city, prop.patch.city) is Some(r) {
-        rows.push(r)
-      }
-      if string_patch_diff_row("Country", p.country, prop.patch.country)
-        is Some(r) {
-        rows.push(r)
-      }
-      if string_patch_diff_row("Address", p.address, prop.patch.address)
-        is Some(r) {
-        rows.push(r)
-      }
-      match prop.patch.location {
-        Keep => ()
-        Clear => rows.push(render_diff_row("Coordinates", "Set", "(clear)"))
-        Set(loc) => {
-          let old_loc = match p.location {
-            Some(o) =>
-              "\{@domain.format_coord(o.lat)}, \{@domain.format_coord(o.lng)}"
-            None => "—"
-          }
-          rows.push(
-            render_diff_row(
-              "Coordinates",
-              old_loc,
-              "\{@domain.format_coord(loc.lat)}, \{@domain.format_coord(loc.lng)}",
-            ),
-          )
+      let mut selected_count = 0
+      for r in diff_rows {
+        let is_checked = selected.contains(r.key)
+        if is_checked {
+          selected_count += 1
         }
-      }
-      if string_patch_diff_row("Website", p.website, prop.patch.website)
-        is Some(r) {
-        rows.push(r)
-      }
-      if string_patch_diff_row(
-          "Business Status",
-          p.business_status,
-          prop.patch.business_status,
-        )
-        is Some(r) {
-        rows.push(r)
-      }
-      if prop.patch.flags is Some(new_flags) {
-        let old_f = if p.flags.is_empty() { "—" } else { p.flags.join(", ") }
-        let new_f = if new_flags.is_empty() {
-          "(none)"
-        } else {
-          new_flags.join(", ")
-        }
-        rows.push(render_diff_row("Flags", old_f, new_f))
-      }
-      if string_patch_diff_row("Notes", p.notes, prop.patch.notes) is Some(r) {
-        rows.push(r)
-      }
-      // Google Places metadata updates
-      if prop.google_place_id is Some(gpid) && p.google_place_id != Some(gpid) {
-        rows.push(
-          render_diff_row(
-            "Google Place ID",
-            p.google_place_id.unwrap_or("—"),
-            gpid,
-          ),
-        )
-      }
-      if prop.google_maps_uri is Some(gm) && p.google_maps_uri != Some(gm) {
-        rows.push(
-          render_diff_row(
-            "Google Maps Link",
-            p.google_maps_uri.unwrap_or("—"),
-            gm,
-          ),
-        )
-      }
-      if prop.google_primary_type is Some(gpt) &&
-        p.google_primary_type != Some(gpt) {
-        rows.push(
-          render_diff_row(
-            "Google Type",
-            p.google_primary_type.unwrap_or("—"),
-            gpt,
-          ),
-        )
-      }
-      if !prop.google_types.is_empty() && prop.google_types != p.google_types {
-        let old_gt = if p.google_types.is_empty() {
-          "—"
-        } else {
-          p.google_types.join(", ")
-        }
-        rows.push(
-          render_diff_row(
-            "Google Types",
-            old_gt,
-            prop.google_types.join(", "),
-          ),
-        )
+        rows.push(render_selectable_diff_row(r, is_checked, busy, emit))
       }
       let children : Array[@html.Html] = [
         @html.div(class="enrich-header", [
@@ -218,6 +122,32 @@ fn view_enrichment_card(
           ),
         )
       } else {
+        if rows.length() > 1 {
+          children.push(
+            @html.div(class="diff-toolbar", [
+              @html.span(
+                class="diff-selection-count",
+                "\{selected_count} of \{rows.length()} fields selected",
+              ),
+              @html.div(class="diff-toolbar-actions", [
+                @html.button(
+                  type_="button",
+                  class="diff-link-btn",
+                  disabled=busy || selected_count == rows.length(),
+                  on_click=emit(SelectAllEnrichFields),
+                  "All",
+                ),
+                @html.button(
+                  type_="button",
+                  class="diff-link-btn",
+                  disabled=busy || selected_count == 0,
+                  on_click=emit(ClearEnrichFields),
+                  "None",
+                ),
+              ]),
+            ]),
+          )
+        }
         children.push(@html.div(class="diff-list", rows))
       }
       if !prop.warnings.is_empty() {
@@ -239,14 +169,23 @@ fn view_enrichment_card(
         }
         children.push(@html.div(class="source-chips", src_links))
       }
+      let apply_label = if applying {
+        "Applying..."
+      } else if selected_count == 0 {
+        "Select fields to apply"
+      } else if selected_count == rows.length() {
+        "Apply All (\{selected_count})"
+      } else {
+        "Apply Selected (\{selected_count})"
+      }
       children.push(
         @html.div(class="enrich-actions", [
           @html.button(
             type_="button",
             class="action-btn primary",
-            disabled=busy || !prop.has_changes,
+            disabled=busy || !prop.has_changes || selected_count == 0,
             on_click=emit(ApplyEnrichment(p.id)),
-            if applying { "Applying..." } else { "Apply Changes" },
+            apply_label,
           ),
           @html.button(
             type_="button",
@@ -406,7 +345,8 @@ fn view_viewing_detail_panel(
   if s.capabilities.can_edit {
     let edit_blocked = s.deleting_id == Some(p.id) ||
       (match s.enrichment {
-        ApplyingEnrichment(eid, _) | DiscardingEnrichment(eid, _) => eid == p.id
+        ApplyingEnrichment(eid, _, _) | DiscardingEnrichment(eid, _, _) =>
+          eid == p.id
         _ => false
       })
     editor_actions.push(
@@ -423,8 +363,8 @@ fn view_viewing_detail_panel(
     let busy = match s.enrichment {
       LoadingEnrichment(_)
       | RunningEnrichment(_)
-      | ApplyingEnrichment(_, _)
-      | DiscardingEnrichment(_, _) => true
+      | ApplyingEnrichment(_, _, _)
+      | DiscardingEnrichment(_, _, _) => true
       _ => false
     }
     editor_actions.push(

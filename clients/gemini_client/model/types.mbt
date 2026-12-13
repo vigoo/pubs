@@ -31,15 +31,15 @@ pub impl @cjson.ToJson for Part with fn to_json(self : Part) -> @cjson.Json {
   let _ = __obj.opt_field(
     "text",
     match self.text {
-      Option::Some(__fv) => Option::Some(@rjson.write_string(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_string(__fv))
+      None => None
     },
   )
   let _ = __obj.opt_field(
     "thought",
     match self.thought {
-      Option::Some(__fv) => Option::Some(@rjson.write_bool(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_bool(__fv))
+      None => None
     },
   )
   __obj.build()
@@ -84,16 +84,16 @@ pub impl @cjson.ToJson for Content with fn to_json(self : Content) -> @cjson.Jso
   let _ = __obj.opt_field(
     "role",
     match self.role {
-      Option::Some(__fv) => Option::Some(@rjson.write_string(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_string(__fv))
+      None => None
     },
   )
   let _ = __obj.opt_field(
     "parts",
     match self.parts {
-      Option::Some(__fv) =>
-        Option::Some(@cjson.Json::array(__fv.map(__ev_0 => __ev_0.to_json())))
-      Option::None => Option::None
+      Some(__fv) =>
+        Some(@cjson.Json::array(__fv.map(__ev_0 => __ev_0.to_json())))
+      None => None
     },
   )
   __obj.build()
@@ -133,8 +133,8 @@ pub impl @cjson.ToJson for Tool with fn to_json(self : Tool) -> @cjson.Json {
   let _ = __obj.opt_field(
     "google_search",
     match self.google_search {
-      Option::Some(__fv) => Option::Some(__fv)
-      Option::None => Option::None
+      Some(__fv) => Some(__fv)
+      None => None
     },
   )
   __obj.build()
@@ -174,8 +174,8 @@ pub impl @cjson.ToJson for GenerationConfig with fn to_json(
   let _ = __obj.opt_field(
     "temperature",
     match self.temperature {
-      Option::Some(__fv) => Option::Some(@rjson.write_double(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_double(__fv))
+      None => None
     },
   )
   __obj.build()
@@ -243,8 +243,8 @@ pub impl @cjson.ToJson for GenerateContentRequest with fn to_json(
   let _ = __obj.opt_field(
     "systemInstruction",
     match self.system_instruction {
-      Option::Some(__fv) => Option::Some(__fv.to_json())
-      Option::None => Option::None
+      Some(__fv) => Some(__fv.to_json())
+      None => None
     },
   )
   let _ = __obj.field(
@@ -254,16 +254,16 @@ pub impl @cjson.ToJson for GenerateContentRequest with fn to_json(
   let _ = __obj.opt_field(
     "tools",
     match self.tools {
-      Option::Some(__fv) =>
-        Option::Some(@cjson.Json::array(__fv.map(__ev_0 => __ev_0.to_json())))
-      Option::None => Option::None
+      Some(__fv) =>
+        Some(@cjson.Json::array(__fv.map(__ev_0 => __ev_0.to_json())))
+      None => None
     },
   )
   let _ = __obj.opt_field(
     "generationConfig",
     match self.generation_config {
-      Option::Some(__fv) => Option::Some(__fv.to_json())
-      Option::None => Option::None
+      Some(__fv) => Some(__fv.to_json())
+      None => None
     },
   )
   __obj.build()
@@ -302,15 +302,15 @@ pub impl @cjson.ToJson for GroundingWeb with fn to_json(self : GroundingWeb) -> 
   let _ = __obj.opt_field(
     "uri",
     match self.uri {
-      Option::Some(__fv) => Option::Some(@rjson.write_string(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_string(__fv))
+      None => None
     },
   )
   let _ = __obj.opt_field(
     "title",
     match self.title {
-      Option::Some(__fv) => Option::Some(@rjson.write_string(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_string(__fv))
+      None => None
     },
   )
   __obj.build()
@@ -349,8 +349,8 @@ pub impl @cjson.ToJson for GroundingChunk with fn to_json(self : GroundingChunk)
   let _ = __obj.opt_field(
     "web",
     match self.web {
-      Option::Some(__fv) => Option::Some(__fv.to_json())
-      Option::None => Option::None
+      Some(__fv) => Some(__fv.to_json())
+      None => None
     },
   )
   __obj.build()
@@ -400,9 +400,9 @@ pub impl @cjson.ToJson for GroundingMetadata with fn to_json(
   let _ = __obj.opt_field(
     "groundingChunks",
     match self.grounding_chunks {
-      Option::Some(__fv) =>
-        Option::Some(@cjson.Json::array(__fv.map(__ev_0 => __ev_0.to_json())))
-      Option::None => Option::None
+      Some(__fv) =>
+        Some(@cjson.Json::array(__fv.map(__ev_0 => __ev_0.to_json())))
+      None => None
     },
   )
   __obj.build()
@@ -449,15 +449,15 @@ pub impl @cjson.ToJson for Candidate with fn to_json(self : Candidate) -> @cjson
   let _ = __obj.opt_field(
     "content",
     match self.content {
-      Option::Some(__fv) => Option::Some(__fv.to_json())
-      Option::None => Option::None
+      Some(__fv) => Some(__fv.to_json())
+      None => None
     },
   )
   let _ = __obj.opt_field(
     "groundingMetadata",
     match self.grounding_metadata {
-      Option::Some(__fv) => Option::Some(__fv.to_json())
-      Option::None => Option::None
+      Some(__fv) => Some(__fv.to_json())
+      None => None
     },
   )
   __obj.build()
@@ -497,15 +497,15 @@ pub impl @cjson.ToJson for ApiErrorBody with fn to_json(self : ApiErrorBody) -> 
   let _ = __obj.opt_field(
     "code",
     match self.code {
-      Option::Some(__fv) => Option::Some(@rjson.write_int32(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_int32(__fv))
+      None => None
     },
   )
   let _ = __obj.opt_field(
     "message",
     match self.message {
-      Option::Some(__fv) => Option::Some(@rjson.write_string(__fv))
-      Option::None => Option::None
+      Some(__fv) => Some(@rjson.write_string(__fv))
+      None => None
     },
   )
   __obj.build()
@@ -557,16 +557,16 @@ pub impl @cjson.ToJson for GenerateContentResponse with fn to_json(
   let _ = __obj.opt_field(
     "candidates",
     match self.candidates {
-      Option::Some(__fv) =>
-        Option::Some(@cjson.Json::array(__fv.map(__ev_0 => __ev_0.to_json())))
-      Option::None => Option::None
+      Some(__fv) =>
+        Some(@cjson.Json::array(__fv.map(__ev_0 => __ev_0.to_json())))
+      None => None
     },
   )
   let _ = __obj.opt_field(
     "error",
     match self.error {
-      Option::Some(__fv) => Option::Some(__fv.to_json())
-      Option::None => Option::None
+      Some(__fv) => Some(__fv.to_json())
+      None => None
     },
   )
   __obj.build()

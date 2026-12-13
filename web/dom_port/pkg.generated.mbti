@@ -18,6 +18,8 @@ pub fn navigate_same_origin(String) -> Unit
 
 pub fn on_escape_key(() -> Unit) -> () -> Unit
 
+pub fn probe_local_login((Bool) -> Unit) -> Unit
+
 pub fn read_file_input(String, (String, String) -> Unit, (String) -> Unit) -> Unit
 
 pub fn read_json_file_input(String, (String, String) -> Unit, (String) -> Unit) -> Unit

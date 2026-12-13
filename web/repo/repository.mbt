@@ -48,6 +48,7 @@ pub(open) trait CatalogRepository {
   fn apply_enrichment(
     Self,
     String,
+    Array[String]?,
     (Result[@domain.Place, @domain.RepoError]) -> Unit,
   ) -> Unit
   fn discard_enrichment(
@@ -201,6 +202,7 @@ pub impl CatalogRepository for InMemoryCatalogRepository with fn load_enrichment
 pub impl CatalogRepository for InMemoryCatalogRepository with fn apply_enrichment(
   _self : InMemoryCatalogRepository,
   _id : String,
+  _selected_fields : Array[String]?,
   on_done : (Result[@domain.Place, @domain.RepoError]) -> Unit,
 ) -> Unit {
   on_done(Err(Unauthorized))

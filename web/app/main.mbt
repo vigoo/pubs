@@ -212,6 +212,17 @@ fn run_effects(
             kind=@cmd.immediately,
           ),
         )
+      ProbeLocalLogin =>
+        cmds.push(
+          @cmd.custom_cmd(
+            sched => {
+              @dom_port.probe_local_login(oidc_available => {
+                sched.add(emit(LocalLoginProbed(oidc_available)))
+              })
+            },
+            kind=@cmd.immediately,
+          ),
+        )
       SetLocalTestAuth(enabled) =>
         cmds.push(
           @cmd.custom_cmd(
@@ -364,11 +375,11 @@ fn run_effects(
             kind=@cmd.immediately,
           ),
         )
-      ApplyEnrichment(id, req_id) =>
+      ApplyEnrichment(id, req_id, selected_fields) =>
         cmds.push(
           @cmd.custom_cmd(
             sched => {
-              repository.apply_enrichment(id, res => {
+              repository.apply_enrichment(id, selected_fields, res => {
                 match res {
                   Ok(p) => sched.add(emit(EnrichmentApplied(req_id, p)))
                   Err(err) =>

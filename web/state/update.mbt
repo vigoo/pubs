@@ -655,7 +655,22 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
         [],
       )
     }
-    StartLogin => (s, [NavigateSameOrigin("/auth/login")])
+    StartLogin =>
+      if s.is_localhost {
+        (s, [ProbeLocalLogin])
+      } else {
+        (s, [NavigateSameOrigin("/auth/login")])
+      }
+    LocalLoginProbed(oidc_available) =>
+      if oidc_available || !s.is_localhost {
+        (s, [NavigateSameOrigin("/auth/login")])
+      } else {
+        let next_req = s.session_request_id + 1
+        (
+          { ..s, session_request_id: next_req },
+          [SetLocalTestAuth(true), LoadSession(next_req)],
+        )
+      }
     DevSignInLocal =>
       if !s.is_localhost {
         (s, [])
@@ -1050,7 +1065,7 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
     StartEditPlace(id) => {
       let busy_on_place = s.deleting_id == Some(id) ||
         (match s.enrichment {
-          ApplyingEnrichment(eid, _) | DiscardingEnrichment(eid, _) => eid == id
+          ApplyingEnrichment(eid, _, _) | DiscardingEnrichment(eid, _, _) => eid == id
           _ => false
         })
       if !s.capabilities.can_edit || busy_on_place {
@@ -1494,8 +1509,8 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
         let busy = match s.enrichment {
           LoadingEnrichment(_)
           | RunningEnrichment(_)
-          | ApplyingEnrichment(_, _)
-          | DiscardingEnrichment(_, _) => true
+          | ApplyingEnrichment(_, _, _)
+          | DiscardingEnrichment(_, _, _) => true
           _ => false
         }
         if busy {
@@ -1519,7 +1534,13 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
         (s, [])
       } else {
         match prop_opt {
-          Some(prop) => ({ ..s, enrichment: ProposalReady(id, prop) }, [])
+          Some(prop) => {
+            let defaults = match s.catalog.get(id) {
+              Some(p) => @domain.proposed_enrichment_keys(p, prop)
+              None => []
+            }
+            ({ ..s, enrichment: ProposalReady(id, prop, defaults) }, [])
+          }
           None => ({ ..s, enrichment: NoEnrichment }, [])
         }
       }
@@ -1537,10 +1558,14 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
       if req_id != s.enrichment_req_id || s.selected_place_id() != Some(id) {
         (s, [])
       } else {
+        let defaults = match s.catalog.get(id) {
+          Some(p) => @domain.proposed_enrichment_keys(p, prop)
+          None => []
+        }
         (
           {
             ..s,
-            enrichment: ProposalReady(id, prop),
+            enrichment: ProposalReady(id, prop, defaults),
             toast: Some({
               kind: Info,
               message: "AI enrichment ready — review changes before applying.",
@@ -1560,17 +1585,65 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
         ({ ..base, enrichment: EnrichmentError(id, err.message()) }, auth_effs)
       }
     }
+    ToggleEnrichField(key) =>
+      match s.enrichment {
+        ProposalReady(eid, prop, selected) => {
+          let next_selected : Array[String] = []
+          if selected.contains(key) {
+            for k in selected {
+              if k != key {
+                next_selected.push(k)
+              }
+            }
+          } else {
+            let all_keys = match s.catalog.get(eid) {
+              Some(p) => @domain.proposed_enrichment_keys(p, prop)
+              None => []
+            }
+            if all_keys.contains(key) {
+              for k in all_keys {
+                if k == key || selected.contains(k) {
+                  next_selected.push(k)
+                }
+              }
+            } else {
+              for k in selected {
+                next_selected.push(k)
+              }
+            }
+          }
+          ({ ..s, enrichment: ProposalReady(eid, prop, next_selected) }, [])
+        }
+        _ => (s, [])
+      }
+    SelectAllEnrichFields =>
+      match s.enrichment {
+        ProposalReady(eid, prop, _) => {
+          let all_keys = match s.catalog.get(eid) {
+            Some(p) => @domain.proposed_enrichment_keys(p, prop)
+            None => []
+          }
+          ({ ..s, enrichment: ProposalReady(eid, prop, all_keys) }, [])
+        }
+        _ => (s, [])
+      }
+    ClearEnrichFields =>
+      match s.enrichment {
+        ProposalReady(eid, prop, _) =>
+          ({ ..s, enrichment: ProposalReady(eid, prop, []) }, [])
+        _ => (s, [])
+      }
     ApplyEnrichment(id) =>
       match s.enrichment {
-        ProposalReady(eid, prop) if eid == id => {
+        ProposalReady(eid, prop, selected) if eid == id && !selected.is_empty() => {
           let next_req = s.enrichment_req_id + 1
           (
             {
               ..s,
               enrichment_req_id: next_req,
-              enrichment: ApplyingEnrichment(id, prop),
+              enrichment: ApplyingEnrichment(id, prop, selected),
             },
-            [ApplyEnrichment(id, next_req)],
+            [ApplyEnrichment(id, next_req, Some(selected))],
           )
         }
         _ => (s, [])
@@ -1587,7 +1660,7 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
         // Modal is open, or user switched to Edit/another venue: upsert cleanly
         // and clear ApplyingEnrichment so buttons are never stuck disabled.
         let clear_enrich = match s.enrichment {
-          ApplyingEnrichment(eid, _) => eid == place.id
+          ApplyingEnrichment(eid, _, _) => eid == place.id
           _ => req_id == s.enrichment_req_id && s.selected_place_id() == Some(place.id)
         }
         let base : AppState = {
@@ -1613,9 +1686,24 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
         return (base, auth_effs)
       }
       match base.enrichment {
-        ApplyingEnrichment(eid, _prop) if eid == id &&
+        ApplyingEnrichment(eid, prop, selected) if eid == id &&
           req_id == base.enrichment_req_id =>
-          ({ ..base, enrichment: EnrichmentError(id, err.message()) }, auth_effs)
+          match err {
+            Conflict(_) | Validation(_) =>
+              (
+                {
+                  ..base,
+                  enrichment: ProposalReady(eid, prop, selected),
+                  toast: Some({ kind: Error, message: err.message() }),
+                },
+                auth_effs,
+              )
+            _ =>
+              (
+                { ..base, enrichment: EnrichmentError(id, err.message()) },
+                auth_effs,
+              )
+          }
         _ =>
           (
             { ..base, toast: Some({ kind: Error, message: err.message() }) },
@@ -1625,13 +1713,13 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
     }
     DiscardEnrichment(id) =>
       match s.enrichment {
-        ProposalReady(eid, prop) if eid == id => {
+        ProposalReady(eid, prop, selected) if eid == id => {
           let next_req = s.enrichment_req_id + 1
           (
             {
               ..s,
               enrichment_req_id: next_req,
-              enrichment: DiscardingEnrichment(id, prop),
+              enrichment: DiscardingEnrichment(id, prop, selected),
             },
             [DiscardEnrichment(id, next_req)],
           )

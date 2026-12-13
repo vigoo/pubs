@@ -14,3 +14,41 @@ pub(all) suberror ApiError {
   /// Non-success HTTP status returned by the server.
   Api(status~ : Int32, body~ : String, parsed~ : @cjson.Json?)
 }
+
+///|
+pub impl Show for ApiError with fn output(self : ApiError, logger : &Logger) -> Unit {
+  match self {
+    Transport(err) => logger.write_object(err)
+    Decode(status~, message~, body=_) => {
+      logger.write_string("Failed to decode response (HTTP ")
+      logger.write_object(status)
+      logger.write_string(")")
+      if !message.is_empty() {
+        logger.write_string(": ")
+        logger.write_string(message)
+      }
+    }
+    InvalidParam(name~, message~) => {
+      logger.write_string("Invalid parameter '")
+      logger.write_string(name)
+      logger.write_string("'")
+      if !message.is_empty() {
+        logger.write_string(": ")
+        logger.write_string(message)
+      }
+    }
+    Api(status~, body~, parsed=_) => {
+      logger.write_string("API error (HTTP ")
+      logger.write_object(status)
+      logger.write_string(")")
+      let trimmed = body.trim()
+      if !trimmed.is_empty() {
+        logger.write_string(": ")
+        logger.write_view(trimmed)
+      }
+    }
+  }
+}
+
+///|
+pub extend ApiError with Show::{to_string}

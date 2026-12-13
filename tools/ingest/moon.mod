@@ -9,7 +9,7 @@ description = "Deterministic ingestion and merging tooling for personal craft be
 import {
   "vigoo/google_places_client@0.1.0",
   "vigoo/pubs_api_client@0.1.0",
-  "vigoo/openapi_client_runtime@0.1.0",
+  "vigoo/openapi_client_runtime@0.1.1",
   "moonbitstack/moondate@0.2.2",
   "moonbitstack/moonucd@0.2.2",
   "moonbitstack/mooncsv@0.0.1",

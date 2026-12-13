@@ -13,6 +13,7 @@ pub fn parse_untappd(String) -> @model.UntappdDataset raise UntappdError
 #derive(Eq, @debug.Debug)
 pub(all) suberror UntappdError {
   MissingRequiredHeaders(String)
+  MalformedCsv(String)
 }
 
 // Types and methods

@@ -36,7 +36,7 @@ pub(open) trait CatalogRepository {
   fn load_tombstones(Self, (Result[Array[@domain.TombstoneEntry], @domain.RepoError]) -> Unit) -> Unit
   fn enrich_place(Self, String, (Result[@domain.EnrichmentProposal, @domain.RepoError]) -> Unit) -> Unit
   fn load_enrichment(Self, String, (Result[@domain.EnrichmentProposal?, @domain.RepoError]) -> Unit) -> Unit
-  fn apply_enrichment(Self, String, (Result[@domain.Place, @domain.RepoError]) -> Unit) -> Unit
+  fn apply_enrichment(Self, String, Array[String]?, (Result[@domain.Place, @domain.RepoError]) -> Unit) -> Unit
   fn discard_enrichment(Self, String, (Result[Unit, @domain.RepoError]) -> Unit) -> Unit
   fn quick_add_preview(Self, @domain.QuickAddRequest, (Result[@domain.QuickAddDraft, @domain.RepoError]) -> Unit) -> Unit
   fn quick_add_commit(Self, @domain.QuickAddDraft, (Result[@domain.Place, @domain.RepoError]) -> Unit) -> Unit

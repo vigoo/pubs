@@ -215,3 +215,29 @@ test "PlaceId, CountryKey, and TownKey enforce domain key invariants" {
   assert_eq(@domain.TownKey::from_name("München").as_str(), "munchen")
   assert_eq(@domain.TownKey::from_name("!!!").as_str(), "unspecified")
 }
+
+///|
+test "normalize_selected_enrichment_fields validates, deduplicates, and rejects empty/unknown" {
+  assert_eq(@domain.normalize_selected_enrichment_fields(None), Ok(None))
+  assert_true(@domain.enrichment_field_selected(None, "website"))
+  assert_eq(
+    @domain.normalize_selected_enrichment_fields(
+      Some([" website ", "notes", "website", ""]),
+    ),
+    Ok(Some(["website", "notes"])),
+  )
+  assert_true(
+    @domain.enrichment_field_selected(Some(["website", "notes"]), "website"),
+  )
+  assert_false(
+    @domain.enrichment_field_selected(Some(["website", "notes"]), "address"),
+  )
+  assert_true(@domain.normalize_selected_enrichment_fields(Some([])) is Err(_))
+  assert_true(
+    @domain.normalize_selected_enrichment_fields(Some(["  "])) is Err(_),
+  )
+  assert_true(
+    @domain.normalize_selected_enrichment_fields(Some(["website", "bogus"]))
+    is Err(_),
+  )
+}

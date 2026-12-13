@@ -236,6 +236,16 @@ pub(all) struct EnrichmentProposal {
 }
 
 ///|
+/// Request payload for `POST /api/places/{id}/enrichment/apply`.
+/// When `selected_fields` is `None`, all proposed fields are applied.
+/// When `selected_fields` is `Some(fields)`, only those field keys are applied.
+#derive.golem_schema
+#derive(Debug, Eq, ToJson, FromJson)
+pub(all) struct ApplyEnrichmentRequest {
+  selected_fields : Array[String]?
+}
+
+///|
 /// Input for Quick-Add venue resolution by name (with optional city/country hint).
 #derive.golem_schema
 #derive(Debug, Eq, ToJson, FromJson)

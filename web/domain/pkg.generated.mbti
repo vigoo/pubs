@@ -9,6 +9,8 @@ import {
 // Values
 pub fn backup_download_filename(String) -> String
 
+pub fn build_enrichment_diff_rows(Place, EnrichmentProposal) -> Array[EnrichmentDiffRow]
+
 pub fn compute_bounds(Array[Place]) -> (Double, Double, Double, Double)?
 
 pub fn compute_catalog_view(Int32, CatalogSnapshot, FilterState, mode? : WorkspaceMode) -> CatalogView
@@ -38,6 +40,8 @@ pub fn place_location_label(Place) -> String
 pub fn place_town(Place) -> String
 
 pub fn places_to_geojson(Array[Place]) -> String
+
+pub fn proposed_enrichment_keys(Place, EnrichmentProposal) -> Array[String]
 
 pub fn safe_http_url(String) -> String?
 
@@ -139,6 +143,14 @@ pub(all) struct CreatePlaceInput {
   location : GeoPoint?
   website : String?
   notes : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EnrichmentDiffRow {
+  key : String
+  label : String
+  old_value : String
+  new_value : String
 }
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)

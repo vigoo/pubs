@@ -1,0 +1,72 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "pubs_backend/domain"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn enrichment_field_selected(Array[String]?, String) -> Bool
+
+pub fn finite_double_opt(Double?) -> Double?
+
+pub fn format_utc_iso_from_epoch_secs(Int64) -> String
+
+pub fn is_email_allowlisted(String, Array[String]) -> Bool
+
+pub fn is_iso_timestamp_like(String) -> Bool
+
+pub fn is_safe_google_place_id(String) -> Bool
+
+pub fn is_safe_place_id(String) -> Bool
+
+pub fn is_valid_coords(Double, Double) -> Bool
+
+pub fn is_valid_enrichment_field(String) -> Bool
+
+pub fn nonneg_finite_double(Double) -> Double
+
+pub fn normalize_country(String) -> String
+
+pub fn normalize_csv_timestamp_to_iso(String) -> String
+
+pub fn normalize_flags(Array[String]) -> Array[String]
+
+pub fn normalize_google_types(Array[String]) -> Array[String]
+
+pub fn normalize_selected_enrichment_fields(Array[String]?) -> Result[Array[String]?, String]
+
+pub fn parse_rfc2822_to_utc_iso(String) -> String?
+
+pub fn safe_http_url(String) -> String?
+
+pub fn slug_key(String) -> String
+
+pub fn trim_truncate(String, Int32) -> String
+
+pub fn truncate_chars(String, Int32) -> String
+
+// Errors
+
+// Types and methods
+#derive(Eq, Hash, @debug.Debug)
+pub struct CountryKey(String)
+pub fn CountryKey::as_str(Self) -> String
+pub fn CountryKey::from_name(String) -> Self
+pub fn CountryKey::from_raw(String) -> Self
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct PlaceId(String)
+pub fn PlaceId::as_str(Self) -> String
+pub fn PlaceId::from_trusted(String) -> Self
+pub fn PlaceId::parse(String) -> Result[Self, String]
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct TownKey(String)
+pub fn TownKey::as_str(Self) -> String
+pub fn TownKey::from_name(String) -> Self
+pub fn TownKey::from_raw(String) -> Self
+
+// Type aliases
+
+// Traits

@@ -124,6 +124,12 @@ secretDefaults:
 httpApi:
   deployments:
     local:
+      # Local development uses Golem's built-in `testSessionHeaderName: X-Test-Auth`
+      # (JSON object with `subject`, `email`, `email_verified`, `name`) so login works
+      # out of the box without an external OAuth provider.
+      # To test real Google OAuth locally instead, create a local scheme with
+      # `golem api security-scheme create google-oidc-local --provider-type google ... --redirect-url http://pubs.localhost:9006/auth/callback`
+      # and switch AuthAgent/CatalogAgent below to `securityScheme: google-oidc-local`.
       - subdomain: pubs
         agents:
           WebAssetsAgent: {}

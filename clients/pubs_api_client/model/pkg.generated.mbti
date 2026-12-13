@@ -1,0 +1,975 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "vigoo/pubs_api_client/model"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct CatalogAgentApplyEnrichmentBody {
+  request : InputApplyEnrichmentRequest
+}
+pub fn CatalogAgentApplyEnrichmentBody::to_json(Self) -> @json.Json
+pub impl @json.FromJson for CatalogAgentApplyEnrichmentBody
+pub impl @json.ToJson for CatalogAgentApplyEnrichmentBody
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct CatalogAgentConfigureSyncScheduleBody {
+  request : InputSyncScheduleRequest
+}
+pub fn CatalogAgentConfigureSyncScheduleBody::to_json(Self) -> @json.Json
+pub impl @json.FromJson for CatalogAgentConfigureSyncScheduleBody
+pub impl @json.ToJson for CatalogAgentConfigureSyncScheduleBody
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct CatalogAgentCreatePlaceBody {
+  input : InputCreatePlaceInput
+}
+pub fn CatalogAgentCreatePlaceBody::to_json(Self) -> @json.Json
+pub impl @json.FromJson for CatalogAgentCreatePlaceBody
+pub impl @json.ToJson for CatalogAgentCreatePlaceBody
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct CatalogAgentImportCatalogBatchBody {
+  places : Array[InputPlace]
+}
+pub fn CatalogAgentImportCatalogBatchBody::to_json(Self) -> @json.Json
+pub impl @json.FromJson for CatalogAgentImportCatalogBatchBody
+pub impl @json.ToJson for CatalogAgentImportCatalogBatchBody
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct CatalogAgentQuickAddCommitBody {
+  draft : InputQuickAddDraft
+}
+pub fn CatalogAgentQuickAddCommitBody::to_json(Self) -> @json.Json
+pub impl @json.FromJson for CatalogAgentQuickAddCommitBody
+pub impl @json.ToJson for CatalogAgentQuickAddCommitBody
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct CatalogAgentQuickAddCreateBody {
+  request : InputQuickAddRequest
+}
+pub fn CatalogAgentQuickAddCreateBody::to_json(Self) -> @json.Json
+pub impl @json.FromJson for CatalogAgentQuickAddCreateBody
+pub impl @json.ToJson for CatalogAgentQuickAddCreateBody
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct CatalogAgentQuickAddPreviewBody {
+  request : InputQuickAddRequest
+}
+pub fn CatalogAgentQuickAddPreviewBody::to_json(Self) -> @json.Json
+pub impl @json.FromJson for CatalogAgentQuickAddPreviewBody
+pub impl @json.ToJson for CatalogAgentQuickAddPreviewBody
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct CatalogAgentRestoreBackupBody {
+  request : InputRestoreBackupRequest
+}
+pub fn CatalogAgentRestoreBackupBody::to_json(Self) -> @json.Json
+pub impl @json.FromJson for CatalogAgentRestoreBackupBody
+pub impl @json.ToJson for CatalogAgentRestoreBackupBody
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct CatalogAgentSyncUntappdCsvBody {
+  request : InputUntappdCsvRequest
+}
+pub fn CatalogAgentSyncUntappdCsvBody::to_json(Self) -> @json.Json
+pub impl @json.FromJson for CatalogAgentSyncUntappdCsvBody
+pub impl @json.ToJson for CatalogAgentSyncUntappdCsvBody
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct CatalogAgentSyncUntappdRssBody {
+  request : InputUntappdRssRequest
+}
+pub fn CatalogAgentSyncUntappdRssBody::to_json(Self) -> @json.Json
+pub impl @json.FromJson for CatalogAgentSyncUntappdRssBody
+pub impl @json.ToJson for CatalogAgentSyncUntappdRssBody
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct CatalogAgentUpdatePlaceBody {
+  patch : InputPlacePatch
+}
+pub fn CatalogAgentUpdatePlaceBody::to_json(Self) -> @json.Json
+pub impl @json.FromJson for CatalogAgentUpdatePlaceBody
+pub impl @json.ToJson for CatalogAgentUpdatePlaceBody
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct ErrorsBody {
+  code : String
+  errors : Array[String]
+}
+pub fn ErrorsBody::to_json(Self) -> @json.Json
+pub impl @json.FromJson for ErrorsBody
+pub impl @json.ToJson for ErrorsBody
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum InputApiError {
+  Forbidden(String)
+  NotFound(String)
+  Validation(String)
+  Conflict(String)
+  Upstream(String)
+}
+pub fn InputApiError::to_json(Self) -> @json.Json
+pub impl @json.FromJson for InputApiError
+pub impl @json.ToJson for InputApiError
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct InputApplyEnrichmentRequest {
+  selected_fields : Array[String]?
+}
+pub fn InputApplyEnrichmentRequest::new(selected_fields? : Array[String]) -> Self
+pub fn InputApplyEnrichmentRequest::to_json(Self) -> @json.Json
+pub impl @json.FromJson for InputApplyEnrichmentRequest
+pub impl @json.ToJson for InputApplyEnrichmentRequest
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct InputBackupSnapshot {
+  deleted_places : Array[InputPlace]
+  exported_at : String
+  exported_by : String
+  format : String
+  next_manual_seq : Int32
+  places : Array[InputPlace]
+  schema_version : Int32
+  sync_config : InputBackupSyncConfig?
+  tombstones : Array[InputTombstoneEntry]
+}
+pub fn InputBackupSnapshot::new(deleted_places~ : Array[InputPlace], exported_at~ : String, exported_by~ : String, format~ : String, next_manual_seq~ : Int32, places~ : Array[InputPlace], schema_version~ : Int32, tombstones~ : Array[InputTombstoneEntry], sync_config? : InputBackupSyncConfig) -> Self
+pub fn InputBackupSnapshot::to_json(Self) -> @json.Json
+pub impl @json.FromJson for InputBackupSnapshot
+pub impl @json.ToJson for InputBackupSnapshot
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct InputBackupSyncConfig {
+  enabled : Bool
+  interval_secs : Int32
+  rss_url_masked : String?
+}
+pub fn InputBackupSyncConfig::new(enabled~ : Bool, interval_secs~ : Int32, rss_url_masked? : String) -> Self
+pub fn InputBackupSyncConfig::to_json(Self) -> @json.Json
+pub impl @json.FromJson for InputBackupSyncConfig
+pub impl @json.ToJson for InputBackupSyncConfig
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct InputBeerCheckin {
+  abv : Double?
+  beer_name : String
+  beer_type : String
+  brewery_name : String
+  checkin_id : String
+  checkin_url : String?
+  created_at : String
+  photo_url : String?
+  rating : Double?
+  serving_type : String?
+}
+pub fn InputBeerCheckin::new(beer_name~ : String, beer_type~ : String, brewery_name~ : String, checkin_id~ : String, created_at~ : String, abv? : Double, checkin_url? : String, photo_url? : String, rating? : Double, serving_type? : String) -> Self
+pub fn InputBeerCheckin::to_json(Self) -> @json.Json
+pub impl @json.FromJson for InputBeerCheckin
+pub impl @json.ToJson for InputBeerCheckin
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct InputCountrySummary {
+  country_key : String
+  name : String
+  pub_count : Int32
+  town_count : Int32
+}
+pub fn InputCountrySummary::to_json(Self) -> @json.Json
+pub impl @json.FromJson for InputCountrySummary
+pub impl @json.ToJson for InputCountrySummary
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct InputCreatePlaceInput {
+  address : String?
+  category : InputPlaceCategory
+  city : String?
+  country : String?
+  location : InputGeoPoint?
+  name : String
+  notes : String?
+  website : String?
+}
+pub fn InputCreatePlaceInput::new(category~ : InputPlaceCategory, name~ : String, address? : String, city? : String, country? : String, location? : InputGeoPoint, notes? : String, website? : String) -> Self
+pub fn InputCreatePlaceInput::to_json(Self) -> @json.Json
+pub impl @json.FromJson for InputCreatePlaceInput
+pub impl @json.ToJson for InputCreatePlaceInput
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct InputEnrichmentProposal {
+  generated_at : String
+  google_maps_uri : String?
+  google_place_id : String?
+  google_primary_type : String?
+  google_types : Array[String]
+  has_changes : Bool
+  job_id : String
+  patch : InputPlacePatch
+  sources_consulted : Array[String]
+  summary : String
+  warnings : Array[String]
+}
+pub fn InputEnrichmentProposal::new(generated_at~ : String, google_types~ : Array[String], has_changes~ : Bool, job_id~ : String, patch~ : InputPlacePatch, sources_consulted~ : Array[String], summary~ : String, warnings~ : Array[String], google_maps_uri? : String, google_place_id? : String, google_primary_type? : String) -> Self
+pub fn InputEnrichmentProposal::to_json(Self) -> @json.Json
+pub impl @json.FromJson for InputEnrichmentProposal
+pub impl @json.ToJson for InputEnrichmentProposal
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct InputExposureMention {
+  category : InputPlaceCategory
+  city : String
+  country : String
+  excerpt : String
+  id : String
+  name : String
+  named : Bool
+  published : String
+  story_slug : String
+  story_title : String
+  story_url : String
+  website : String?
+}
+pub fn InputExposureMention::new(category~ : InputPlaceCategory, city~ : String, country~ : String, excerpt~ : String, id~ : String, name~ : String, named~ : Bool, published~ : String, story_slug~ : String, story_title~ : String, story_url~ : String, website? : String) -> Self
+pub fn InputExposureMention::to_json(Self) -> @json.Json
+pub impl @json.FromJson for InputExposureMention
+pub impl @json.ToJson for InputExposureMention
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct InputGeoPoint {
+  lat : Double
+  lng : Double
+}
+pub fn InputGeoPoint::to_json(Self) -> @json.Json
+pub impl @json.FromJson for InputGeoPoint
+pub impl @json.ToJson for InputGeoPoint
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum InputGeoPointPatch {
+  Keep
+  Set(InputGeoPoint)
+  Clear
+}
+pub fn InputGeoPointPatch::to_json(Self) -> @json.Json
+pub impl @json.FromJson for InputGeoPointPatch
+pub impl @json.ToJson for InputGeoPointPatch
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct InputImportReport {
+  imported : Int32
+  merged_manually_edited : Int32
+  skipped_invalid : Int32
+  skipped_tombstoned : Int32
+  updated : Int32
+}
+pub fn InputImportReport::to_json(Self) -> @json.Json
+pub impl @json.FromJson for InputImportReport
+pub impl @json.ToJson for InputImportReport
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct InputPlace {
+  address : String?
+  business_status : String?
+  category : InputPlaceCategory
+  city : String?
+  country : String?
+  exposure_mentions : Array[InputExposureMention]
+  first_seen : String?
+  flags : Array[String]
+  google_maps_uri : String?
+  google_place_id : String?
+  google_primary_type : String?
+  google_types : Array[String]
+  id : String
+  last_seen : String?
+  location : InputGeoPoint?
+  manually_edited : Bool
+  name : String
+  notes : String?
+  photos : Array[String]
+  relevance_score : Int32
+  sources : Array[InputPlaceSource]
+  status : InputPlaceStatus
+  total_duration_minutes : Double
+  untappd_avg_rating : Double?
+  untappd_beers : Array[InputBeerCheckin]
+  untappd_checkin_count : Int32
+  untappd_unique_beers : Int32
+  visit_count : Int32
+  website : String?
+}
+pub fn InputPlace::new(category~ : InputPlaceCategory, exposure_mentions~ : Array[InputExposureMention], flags~ : Array[String], google_types~ : Array[String], id~ : String, manually_edited~ : Bool, name~ : String, photos~ : Array[String], relevance_score~ : Int32, sources~ : Array[InputPlaceSource], status~ : InputPlaceStatus, total_duration_minutes~ : Double, untappd_beers~ : Array[InputBeerCheckin], untappd_checkin_count~ : Int32, untappd_unique_beers~ : Int32, visit_count~ : Int32, address? : String, business_status? : String, city? : String, country? : String, first_seen? : String, google_maps_uri? : String, google_place_id? : String, google_primary_type? : String, last_seen? : String, location? : InputGeoPoint, notes? : String, untappd_avg_rating? : Double, website? : String) -> Self
+pub fn InputPlace::to_json(Self) -> @json.Json
+pub impl @json.FromJson for InputPlace
+pub impl @json.ToJson for InputPlace
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum InputPlaceCategory {
+  CraftBeer
+  RockClub
+  PubBar
+  Other
+}
+pub fn InputPlaceCategory::to_json(Self) -> @json.Json
+pub fn InputPlaceCategory::to_wire(Self) -> String
+pub impl @json.FromJson for InputPlaceCategory
+pub impl @json.ToJson for InputPlaceCategory
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct InputPlacePatch {
+  address : InputStringPatch
+  business_status : InputStringPatch
+  category : InputPlaceCategory?
+  city : InputStringPatch
+  country : InputStringPatch
+  flags : Array[String]?
+  location : InputGeoPointPatch
+  name : String?
+  notes : InputStringPatch
+  status : InputPlaceStatus?
+  website : InputStringPatch
+}
+pub fn InputPlacePatch::new(address~ : InputStringPatch, business_status~ : InputStringPatch, city~ : InputStringPatch, country~ : InputStringPatch, location~ : InputGeoPointPatch, notes~ : InputStringPatch, website~ : InputStringPatch, category? : InputPlaceCategory, flags? : Array[String], name? : String, status? : InputPlaceStatus) -> Self
+pub fn InputPlacePatch::to_json(Self) -> @json.Json
+pub impl @json.FromJson for InputPlacePatch
+pub impl @json.ToJson for InputPlacePatch
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum InputPlaceSource {
+  Timeline
+  Untappd
+  Exposure
+  Manual
+  Agent
+}
+pub fn InputPlaceSource::to_json(Self) -> @json.Json
+pub fn InputPlaceSource::to_wire(Self) -> String
+pub impl @json.FromJson for InputPlaceSource
+pub impl @json.ToJson for InputPlaceSource
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum InputPlaceStatus {
+  Inbox
+  Included
+  Ignored
+  Deleted
+}
+pub fn InputPlaceStatus::to_json(Self) -> @json.Json
+pub fn InputPlaceStatus::to_wire(Self) -> String
+pub impl @json.FromJson for InputPlaceStatus
+pub impl @json.ToJson for InputPlaceStatus
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct InputPubSummary {
+  category : InputPlaceCategory
+  has_blog : Bool
+  id : String
+  is_closed : Bool
+  name : String
+  relevance_score : Int32
+  status : InputPlaceStatus
+  untappd_checkin_count : Int32
+  visit_count : Int32
+}
+pub fn InputPubSummary::to_json(Self) -> @json.Json
+pub impl @json.FromJson for InputPubSummary
+pub impl @json.ToJson for InputPubSummary
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct InputQuickAddDraft {
+  business_status : String?
+  confidence : String
+  google_maps_uri : String?
+  google_place_id : String?
+  google_primary_type : String?
+  google_types : Array[String]
+  input : InputCreatePlaceInput
+  sources_consulted : Array[String]
+  summary : String
+  warnings : Array[String]
+}
+pub fn InputQuickAddDraft::new(confidence~ : String, google_types~ : Array[String], input~ : InputCreatePlaceInput, sources_consulted~ : Array[String], summary~ : String, warnings~ : Array[String], business_status? : String, google_maps_uri? : String, google_place_id? : String, google_primary_type? : String) -> Self
+pub fn InputQuickAddDraft::to_json(Self) -> @json.Json
+pub impl @json.FromJson for InputQuickAddDraft
+pub impl @json.ToJson for InputQuickAddDraft
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct InputQuickAddRequest {
+  city_hint : String?
+  country_hint : String?
+  query : String
+}
+pub fn InputQuickAddRequest::new(query~ : String, city_hint? : String, country_hint? : String) -> Self
+pub fn InputQuickAddRequest::to_json(Self) -> @json.Json
+pub impl @json.FromJson for InputQuickAddRequest
+pub impl @json.ToJson for InputQuickAddRequest
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct InputRestoreBackupRequest {
+  backup : InputBackupSnapshot
+  mode : InputRestoreMode
+}
+pub fn InputRestoreBackupRequest::to_json(Self) -> @json.Json
+pub impl @json.FromJson for InputRestoreBackupRequest
+pub impl @json.ToJson for InputRestoreBackupRequest
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum InputRestoreMode {
+  ReplaceAll
+  Merge
+}
+pub fn InputRestoreMode::to_json(Self) -> @json.Json
+pub fn InputRestoreMode::to_wire(Self) -> String
+pub impl @json.FromJson for InputRestoreMode
+pub impl @json.ToJson for InputRestoreMode
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct InputRestoreReport {
+  background_hydration_queued : Bool
+  places_removed : Int32
+  places_restored : Int32
+  sync_schedule_updated : Bool
+  tombstones_restored : Int32
+  warnings : Array[String]
+}
+pub fn InputRestoreReport::to_json(Self) -> @json.Json
+pub impl @json.FromJson for InputRestoreReport
+pub impl @json.ToJson for InputRestoreReport
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct InputSessionInfo {
+  authenticated : Bool
+  can_edit : Bool
+  email : String?
+  name : String?
+  picture : String?
+}
+pub fn InputSessionInfo::new(authenticated~ : Bool, can_edit~ : Bool, email? : String, name? : String, picture? : String) -> Self
+pub fn InputSessionInfo::to_json(Self) -> @json.Json
+pub impl @json.FromJson for InputSessionInfo
+pub impl @json.ToJson for InputSessionInfo
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum InputStringPatch {
+  Keep
+  Set(String)
+  Clear
+}
+pub fn InputStringPatch::to_json(Self) -> @json.Json
+pub impl @json.FromJson for InputStringPatch
+pub impl @json.ToJson for InputStringPatch
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct InputSyncScheduleRequest {
+  enabled : Bool
+  interval_secs : Int32
+  rss_url : String?
+}
+pub fn InputSyncScheduleRequest::new(enabled~ : Bool, interval_secs~ : Int32, rss_url? : String) -> Self
+pub fn InputSyncScheduleRequest::to_json(Self) -> @json.Json
+pub impl @json.FromJson for InputSyncScheduleRequest
+pub impl @json.ToJson for InputSyncScheduleRequest
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct InputSyncStatus {
+  consecutive_failures : Int32
+  enabled : Bool
+  generation : Int32
+  interval_secs : Int32
+  last_report : InputImportReport?
+  last_sync_at : String?
+  last_sync_status : String
+  rss_configured : Bool
+  rss_url_masked : String?
+}
+pub fn InputSyncStatus::new(consecutive_failures~ : Int32, enabled~ : Bool, generation~ : Int32, interval_secs~ : Int32, last_sync_status~ : String, rss_configured~ : Bool, last_report? : InputImportReport, last_sync_at? : String, rss_url_masked? : String) -> Self
+pub fn InputSyncStatus::to_json(Self) -> @json.Json
+pub impl @json.FromJson for InputSyncStatus
+pub impl @json.ToJson for InputSyncStatus
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct InputTombstoneEntry {
+  city : String?
+  country : String?
+  deleted_at : String
+  deleted_by : String
+  identity_keys : Array[String]
+  name : String
+  previous_status : InputPlaceStatus
+  pub_id : String
+}
+pub fn InputTombstoneEntry::new(deleted_at~ : String, deleted_by~ : String, identity_keys~ : Array[String], name~ : String, previous_status~ : InputPlaceStatus, pub_id~ : String, city? : String, country? : String) -> Self
+pub fn InputTombstoneEntry::to_json(Self) -> @json.Json
+pub impl @json.FromJson for InputTombstoneEntry
+pub impl @json.ToJson for InputTombstoneEntry
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct InputTownSummary {
+  craft_beer_count : Int32
+  name : String
+  pub_bar_count : Int32
+  pub_count : Int32
+  rock_club_count : Int32
+  town_key : String
+}
+pub fn InputTownSummary::to_json(Self) -> @json.Json
+pub impl @json.FromJson for InputTownSummary
+pub impl @json.ToJson for InputTownSummary
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct InputUntappdCsvRequest {
+  csv_text : String
+}
+pub fn InputUntappdCsvRequest::to_json(Self) -> @json.Json
+pub impl @json.FromJson for InputUntappdCsvRequest
+pub impl @json.ToJson for InputUntappdCsvRequest
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct InputUntappdRssRequest {
+  rss_url : String?
+}
+pub fn InputUntappdRssRequest::new(rss_url? : String) -> Self
+pub fn InputUntappdRssRequest::to_json(Self) -> @json.Json
+pub impl @json.FromJson for InputUntappdRssRequest
+pub impl @json.ToJson for InputUntappdRssRequest
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum OutputApiError {
+  Forbidden(String)
+  NotFound(String)
+  Validation(String)
+  Conflict(String)
+  Upstream(String)
+}
+pub fn OutputApiError::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OutputApiError
+pub impl @json.ToJson for OutputApiError
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct OutputApplyEnrichmentRequest {
+  selected_fields : Array[String]?
+}
+pub fn OutputApplyEnrichmentRequest::new(selected_fields? : Array[String]) -> Self
+pub fn OutputApplyEnrichmentRequest::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OutputApplyEnrichmentRequest
+pub impl @json.ToJson for OutputApplyEnrichmentRequest
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct OutputBackupSnapshot {
+  deleted_places : Array[OutputPlace]
+  exported_at : String
+  exported_by : String
+  format : String
+  next_manual_seq : Int32
+  places : Array[OutputPlace]
+  schema_version : Int32
+  sync_config : OutputBackupSyncConfig?
+  tombstones : Array[OutputTombstoneEntry]
+}
+pub fn OutputBackupSnapshot::new(deleted_places~ : Array[OutputPlace], exported_at~ : String, exported_by~ : String, format~ : String, next_manual_seq~ : Int32, places~ : Array[OutputPlace], schema_version~ : Int32, tombstones~ : Array[OutputTombstoneEntry], sync_config? : OutputBackupSyncConfig) -> Self
+pub fn OutputBackupSnapshot::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OutputBackupSnapshot
+pub impl @json.ToJson for OutputBackupSnapshot
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct OutputBackupSyncConfig {
+  enabled : Bool
+  interval_secs : Int32
+  rss_url_masked : String?
+}
+pub fn OutputBackupSyncConfig::new(enabled~ : Bool, interval_secs~ : Int32, rss_url_masked? : String) -> Self
+pub fn OutputBackupSyncConfig::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OutputBackupSyncConfig
+pub impl @json.ToJson for OutputBackupSyncConfig
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct OutputBeerCheckin {
+  abv : Double?
+  beer_name : String
+  beer_type : String
+  brewery_name : String
+  checkin_id : String
+  checkin_url : String?
+  created_at : String
+  photo_url : String?
+  rating : Double?
+  serving_type : String?
+}
+pub fn OutputBeerCheckin::new(beer_name~ : String, beer_type~ : String, brewery_name~ : String, checkin_id~ : String, created_at~ : String, abv? : Double, checkin_url? : String, photo_url? : String, rating? : Double, serving_type? : String) -> Self
+pub fn OutputBeerCheckin::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OutputBeerCheckin
+pub impl @json.ToJson for OutputBeerCheckin
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct OutputCountrySummary {
+  country_key : String
+  name : String
+  pub_count : Int32
+  town_count : Int32
+}
+pub fn OutputCountrySummary::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OutputCountrySummary
+pub impl @json.ToJson for OutputCountrySummary
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct OutputCreatePlaceInput {
+  address : String?
+  category : OutputPlaceCategory
+  city : String?
+  country : String?
+  location : OutputGeoPoint?
+  name : String
+  notes : String?
+  website : String?
+}
+pub fn OutputCreatePlaceInput::new(category~ : OutputPlaceCategory, name~ : String, address? : String, city? : String, country? : String, location? : OutputGeoPoint, notes? : String, website? : String) -> Self
+pub fn OutputCreatePlaceInput::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OutputCreatePlaceInput
+pub impl @json.ToJson for OutputCreatePlaceInput
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct OutputEnrichmentProposal {
+  generated_at : String
+  google_maps_uri : String?
+  google_place_id : String?
+  google_primary_type : String?
+  google_types : Array[String]
+  has_changes : Bool
+  job_id : String
+  patch : OutputPlacePatch
+  sources_consulted : Array[String]
+  summary : String
+  warnings : Array[String]
+}
+pub fn OutputEnrichmentProposal::new(generated_at~ : String, google_types~ : Array[String], has_changes~ : Bool, job_id~ : String, patch~ : OutputPlacePatch, sources_consulted~ : Array[String], summary~ : String, warnings~ : Array[String], google_maps_uri? : String, google_place_id? : String, google_primary_type? : String) -> Self
+pub fn OutputEnrichmentProposal::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OutputEnrichmentProposal
+pub impl @json.ToJson for OutputEnrichmentProposal
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct OutputExposureMention {
+  category : OutputPlaceCategory
+  city : String
+  country : String
+  excerpt : String
+  id : String
+  name : String
+  named : Bool
+  published : String
+  story_slug : String
+  story_title : String
+  story_url : String
+  website : String?
+}
+pub fn OutputExposureMention::new(category~ : OutputPlaceCategory, city~ : String, country~ : String, excerpt~ : String, id~ : String, name~ : String, named~ : Bool, published~ : String, story_slug~ : String, story_title~ : String, story_url~ : String, website? : String) -> Self
+pub fn OutputExposureMention::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OutputExposureMention
+pub impl @json.ToJson for OutputExposureMention
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct OutputGeoPoint {
+  lat : Double
+  lng : Double
+}
+pub fn OutputGeoPoint::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OutputGeoPoint
+pub impl @json.ToJson for OutputGeoPoint
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum OutputGeoPointPatch {
+  Keep
+  Set(OutputGeoPoint)
+  Clear
+}
+pub fn OutputGeoPointPatch::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OutputGeoPointPatch
+pub impl @json.ToJson for OutputGeoPointPatch
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct OutputImportReport {
+  imported : Int32
+  merged_manually_edited : Int32
+  skipped_invalid : Int32
+  skipped_tombstoned : Int32
+  updated : Int32
+}
+pub fn OutputImportReport::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OutputImportReport
+pub impl @json.ToJson for OutputImportReport
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct OutputPlace {
+  address : String?
+  business_status : String?
+  category : OutputPlaceCategory
+  city : String?
+  country : String?
+  exposure_mentions : Array[OutputExposureMention]
+  first_seen : String?
+  flags : Array[String]
+  google_maps_uri : String?
+  google_place_id : String?
+  google_primary_type : String?
+  google_types : Array[String]
+  id : String
+  last_seen : String?
+  location : OutputGeoPoint?
+  manually_edited : Bool
+  name : String
+  notes : String?
+  photos : Array[String]
+  relevance_score : Int32
+  sources : Array[OutputPlaceSource]
+  status : OutputPlaceStatus
+  total_duration_minutes : Double
+  untappd_avg_rating : Double?
+  untappd_beers : Array[OutputBeerCheckin]
+  untappd_checkin_count : Int32
+  untappd_unique_beers : Int32
+  visit_count : Int32
+  website : String?
+}
+pub fn OutputPlace::new(category~ : OutputPlaceCategory, exposure_mentions~ : Array[OutputExposureMention], flags~ : Array[String], google_types~ : Array[String], id~ : String, manually_edited~ : Bool, name~ : String, photos~ : Array[String], relevance_score~ : Int32, sources~ : Array[OutputPlaceSource], status~ : OutputPlaceStatus, total_duration_minutes~ : Double, untappd_beers~ : Array[OutputBeerCheckin], untappd_checkin_count~ : Int32, untappd_unique_beers~ : Int32, visit_count~ : Int32, address? : String, business_status? : String, city? : String, country? : String, first_seen? : String, google_maps_uri? : String, google_place_id? : String, google_primary_type? : String, last_seen? : String, location? : OutputGeoPoint, notes? : String, untappd_avg_rating? : Double, website? : String) -> Self
+pub fn OutputPlace::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OutputPlace
+pub impl @json.ToJson for OutputPlace
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum OutputPlaceCategory {
+  CraftBeer
+  RockClub
+  PubBar
+  Other
+}
+pub fn OutputPlaceCategory::to_json(Self) -> @json.Json
+pub fn OutputPlaceCategory::to_wire(Self) -> String
+pub impl @json.FromJson for OutputPlaceCategory
+pub impl @json.ToJson for OutputPlaceCategory
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct OutputPlacePatch {
+  address : OutputStringPatch
+  business_status : OutputStringPatch
+  category : OutputPlaceCategory?
+  city : OutputStringPatch
+  country : OutputStringPatch
+  flags : Array[String]?
+  location : OutputGeoPointPatch
+  name : String?
+  notes : OutputStringPatch
+  status : OutputPlaceStatus?
+  website : OutputStringPatch
+}
+pub fn OutputPlacePatch::new(address~ : OutputStringPatch, business_status~ : OutputStringPatch, city~ : OutputStringPatch, country~ : OutputStringPatch, location~ : OutputGeoPointPatch, notes~ : OutputStringPatch, website~ : OutputStringPatch, category? : OutputPlaceCategory, flags? : Array[String], name? : String, status? : OutputPlaceStatus) -> Self
+pub fn OutputPlacePatch::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OutputPlacePatch
+pub impl @json.ToJson for OutputPlacePatch
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum OutputPlaceSource {
+  Timeline
+  Untappd
+  Exposure
+  Manual
+  Agent
+}
+pub fn OutputPlaceSource::to_json(Self) -> @json.Json
+pub fn OutputPlaceSource::to_wire(Self) -> String
+pub impl @json.FromJson for OutputPlaceSource
+pub impl @json.ToJson for OutputPlaceSource
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum OutputPlaceStatus {
+  Inbox
+  Included
+  Ignored
+  Deleted
+}
+pub fn OutputPlaceStatus::to_json(Self) -> @json.Json
+pub fn OutputPlaceStatus::to_wire(Self) -> String
+pub impl @json.FromJson for OutputPlaceStatus
+pub impl @json.ToJson for OutputPlaceStatus
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct OutputPubSummary {
+  category : OutputPlaceCategory
+  has_blog : Bool
+  id : String
+  is_closed : Bool
+  name : String
+  relevance_score : Int32
+  status : OutputPlaceStatus
+  untappd_checkin_count : Int32
+  visit_count : Int32
+}
+pub fn OutputPubSummary::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OutputPubSummary
+pub impl @json.ToJson for OutputPubSummary
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct OutputQuickAddDraft {
+  business_status : String?
+  confidence : String
+  google_maps_uri : String?
+  google_place_id : String?
+  google_primary_type : String?
+  google_types : Array[String]
+  input : OutputCreatePlaceInput
+  sources_consulted : Array[String]
+  summary : String
+  warnings : Array[String]
+}
+pub fn OutputQuickAddDraft::new(confidence~ : String, google_types~ : Array[String], input~ : OutputCreatePlaceInput, sources_consulted~ : Array[String], summary~ : String, warnings~ : Array[String], business_status? : String, google_maps_uri? : String, google_place_id? : String, google_primary_type? : String) -> Self
+pub fn OutputQuickAddDraft::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OutputQuickAddDraft
+pub impl @json.ToJson for OutputQuickAddDraft
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct OutputQuickAddRequest {
+  city_hint : String?
+  country_hint : String?
+  query : String
+}
+pub fn OutputQuickAddRequest::new(query~ : String, city_hint? : String, country_hint? : String) -> Self
+pub fn OutputQuickAddRequest::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OutputQuickAddRequest
+pub impl @json.ToJson for OutputQuickAddRequest
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct OutputRestoreBackupRequest {
+  backup : OutputBackupSnapshot
+  mode : OutputRestoreMode
+}
+pub fn OutputRestoreBackupRequest::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OutputRestoreBackupRequest
+pub impl @json.ToJson for OutputRestoreBackupRequest
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum OutputRestoreMode {
+  ReplaceAll
+  Merge
+}
+pub fn OutputRestoreMode::to_json(Self) -> @json.Json
+pub fn OutputRestoreMode::to_wire(Self) -> String
+pub impl @json.FromJson for OutputRestoreMode
+pub impl @json.ToJson for OutputRestoreMode
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct OutputRestoreReport {
+  background_hydration_queued : Bool
+  places_removed : Int32
+  places_restored : Int32
+  sync_schedule_updated : Bool
+  tombstones_restored : Int32
+  warnings : Array[String]
+}
+pub fn OutputRestoreReport::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OutputRestoreReport
+pub impl @json.ToJson for OutputRestoreReport
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct OutputSessionInfo {
+  authenticated : Bool
+  can_edit : Bool
+  email : String?
+  name : String?
+  picture : String?
+}
+pub fn OutputSessionInfo::new(authenticated~ : Bool, can_edit~ : Bool, email? : String, name? : String, picture? : String) -> Self
+pub fn OutputSessionInfo::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OutputSessionInfo
+pub impl @json.ToJson for OutputSessionInfo
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) enum OutputStringPatch {
+  Keep
+  Set(String)
+  Clear
+}
+pub fn OutputStringPatch::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OutputStringPatch
+pub impl @json.ToJson for OutputStringPatch
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct OutputSyncScheduleRequest {
+  enabled : Bool
+  interval_secs : Int32
+  rss_url : String?
+}
+pub fn OutputSyncScheduleRequest::new(enabled~ : Bool, interval_secs~ : Int32, rss_url? : String) -> Self
+pub fn OutputSyncScheduleRequest::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OutputSyncScheduleRequest
+pub impl @json.ToJson for OutputSyncScheduleRequest
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct OutputSyncStatus {
+  consecutive_failures : Int32
+  enabled : Bool
+  generation : Int32
+  interval_secs : Int32
+  last_report : OutputImportReport?
+  last_sync_at : String?
+  last_sync_status : String
+  rss_configured : Bool
+  rss_url_masked : String?
+}
+pub fn OutputSyncStatus::new(consecutive_failures~ : Int32, enabled~ : Bool, generation~ : Int32, interval_secs~ : Int32, last_sync_status~ : String, rss_configured~ : Bool, last_report? : OutputImportReport, last_sync_at? : String, rss_url_masked? : String) -> Self
+pub fn OutputSyncStatus::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OutputSyncStatus
+pub impl @json.ToJson for OutputSyncStatus
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct OutputTombstoneEntry {
+  city : String?
+  country : String?
+  deleted_at : String
+  deleted_by : String
+  identity_keys : Array[String]
+  name : String
+  previous_status : OutputPlaceStatus
+  pub_id : String
+}
+pub fn OutputTombstoneEntry::new(deleted_at~ : String, deleted_by~ : String, identity_keys~ : Array[String], name~ : String, previous_status~ : OutputPlaceStatus, pub_id~ : String, city? : String, country? : String) -> Self
+pub fn OutputTombstoneEntry::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OutputTombstoneEntry
+pub impl @json.ToJson for OutputTombstoneEntry
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct OutputTownSummary {
+  craft_beer_count : Int32
+  name : String
+  pub_bar_count : Int32
+  pub_count : Int32
+  rock_club_count : Int32
+  town_key : String
+}
+pub fn OutputTownSummary::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OutputTownSummary
+pub impl @json.ToJson for OutputTownSummary
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct OutputUntappdCsvRequest {
+  csv_text : String
+}
+pub fn OutputUntappdCsvRequest::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OutputUntappdCsvRequest
+pub impl @json.ToJson for OutputUntappdCsvRequest
+
+#derive(Compare, Eq, @debug.Debug)
+pub(all) struct OutputUntappdRssRequest {
+  rss_url : String?
+}
+pub fn OutputUntappdRssRequest::new(rss_url? : String) -> Self
+pub fn OutputUntappdRssRequest::to_json(Self) -> @json.Json
+pub impl @json.FromJson for OutputUntappdRssRequest
+pub impl @json.ToJson for OutputUntappdRssRequest
+
+// Type aliases
+
+// Traits
