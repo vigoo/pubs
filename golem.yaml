@@ -30,6 +30,10 @@ environments:
       git:
         allowDirty: true
   railway:
+    server:
+      url: "https://golem-production-ef0ae1e6.up.railway.app"
+      auth:
+        staticToken: "{{ GOLEM_ADMIN_TOKEN }}"
     componentPresets: release
 
 componentTemplates:
