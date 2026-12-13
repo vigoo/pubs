@@ -157,11 +157,6 @@ extern "js" fn ffi_complete_pkce_callback(
   #|    try {
   #|      window.history.replaceState({}, "", window.location.pathname || "/");
   #|    } catch (_) {}
-  #|    if (oauthErr) {
-  #|      const desc = params.get("error_description") || oauthErr;
-  #|      onDone(false, "Sign-in failed: " + desc);
-  #|      return;
-  #|    }
   #|    const expectedState = window.sessionStorage.getItem("pubs_pkce_state") || "";
   #|    const verifier = window.sessionStorage.getItem("pubs_pkce_verifier") || "";
   #|    const tokenUrl = window.sessionStorage.getItem("pubs_pkce_token_url") || "";
@@ -170,6 +165,21 @@ extern "js" fn ffi_complete_pkce_callback(
   #|    window.sessionStorage.removeItem("pubs_pkce_verifier");
   #|    window.sessionStorage.removeItem("pubs_pkce_token_url");
   #|    window.sessionStorage.removeItem("pubs_pkce_redirect_uri");
+  #|    if (oauthErr) {
+  #|      if (!state || !expectedState || state !== expectedState) {
+  #|        onDone(true, "");
+  #|        return;
+  #|      }
+  #|      const staticErrors = {
+  #|        access_denied: "Sign-in was cancelled or access was denied.",
+  #|        invalid_request: "Sign-in request was rejected by the identity provider.",
+  #|        unauthorized_client: "This application is not authorized for sign-in.",
+  #|        server_error: "Identity provider encountered a temporary error. Please try again.",
+  #|        temporarily_unavailable: "Sign-in service is temporarily unavailable. Please try again.",
+  #|      };
+  #|      onDone(false, staticErrors[oauthErr] || "Sign-in failed. Please try again.");
+  #|      return;
+  #|    }
   #|    if (!state || state !== expectedState || !verifier || !tokenUrl) {
   #|      onDone(false, "Sign-in session expired or state mismatch. Please try signing in again.");
   #|      return;
@@ -182,7 +192,7 @@ extern "js" fn ffi_complete_pkce_callback(
   #|    });
   #|    fetch(tokenUrl, {
   #|      method: "POST",
-  #|      credentials: "same-origin",
+  #|      credentials: "omit",
   #|      headers: {
   #|        "Content-Type": "application/x-www-form-urlencoded",
   #|        "Accept": "application/json",
@@ -234,17 +244,12 @@ extern "js" fn ffi_start_auth_login(
   #|    try {
   #|      const resp = await fetch("/auth/config", {
   #|        method: "GET",
-  #|        credentials: "same-origin",
+  #|        credentials: "omit",
   #|        cache: "no-store",
   #|        headers: { "Accept": "application/json" },
   #|      });
   #|      if (!resp.ok) {
-  #|        const h = (window.location && window.location.hostname || "").toLowerCase();
-  #|        if (h === "localhost" || h.endsWith(".localhost")) {
-  #|          onResult("local_test", "");
-  #|        } else {
-  #|          window.location.assign("/auth/login");
-  #|        }
+  #|        onResult("error", "Unable to reach authentication service (HTTP " + resp.status + "). Please try again.");
   #|        return;
   #|      }
   #|      const cfg = await resp.json();
@@ -256,6 +261,10 @@ extern "js" fn ffi_start_auth_login(
   #|        return;
   #|      }
   #|      if (mode === "pkce" && cfg.authorize_url && cfg.token_url) {
+  #|        if (!window.crypto || !window.crypto.subtle || typeof window.crypto.getRandomValues !== "function") {
+  #|          onResult("error", "A secure HTTPS browser context is required for sign-in.");
+  #|          return;
+  #|        }
   #|        const verifier = randomUrlSafe(48);
   #|        const state = randomUrlSafe(24);
   #|        const data = new TextEncoder().encode(verifier);
@@ -281,10 +290,19 @@ extern "js" fn ffi_start_auth_login(
   #|        authUrl.searchParams.set("state", state);
   #|        authUrl.searchParams.set("code_challenge", challenge);
   #|        authUrl.searchParams.set("code_challenge_method", "S256");
+  #|        window.addEventListener(
+  #|          "pageshow",
+  #|          (ev) => {
+  #|            if (ev && ev.persisted) {
+  #|              onResult("cancelled", "");
+  #|            }
+  #|          },
+  #|          { once: true }
+  #|        );
   #|        window.location.assign(authUrl.href);
   #|        return;
   #|      }
-  #|      window.location.assign("/auth/login");
+  #|      onResult("error", "Sign-in is not configured for PKCE on this server.");
   #|    } catch (err) {
   #|      onResult("error", "Failed to start sign-in: " + (err && err.message ? err.message : String(err)));
   #|    }

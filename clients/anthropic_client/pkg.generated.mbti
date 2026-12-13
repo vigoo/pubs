@@ -18,6 +18,8 @@ pub(all) suberror ApiError {
   InvalidParam(name~ : String, message~ : String)
   Api(status~ : Int32, body~ : String, parsed~ : @json.Json?)
 }
+pub fn ApiError::to_string(Self) -> String
+pub impl Show for ApiError
 
 // Types and methods
 pub struct AnthropicClient[T] {

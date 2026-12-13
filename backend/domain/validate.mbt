@@ -82,23 +82,20 @@ pub fn normalize_user_email(raw : String) -> Result[String, String] {
   if clean.is_empty() || clean.length() > 254 {
     return Err("Email address must be between 1 and 254 characters")
   }
-  let mut at_count = 0
-  let mut at_pos = -1
-  let mut i = 0
   for ch in clean {
     if ch.is_control() || ch.is_whitespace() {
       return Err("Email address must not contain whitespace or control characters")
     }
-    if ch == '@' {
-      at_count += 1
-      at_pos = i
-    }
-    i += 1
   }
-  if at_count != 1 || at_pos <= 0 || at_pos >= clean.length() - 1 {
+  let parts = clean.split("@").collect()
+  if parts.length() != 2 {
     return Err("Invalid email address format")
   }
-  let domain_part = clean.unsafe_substring(start=at_pos + 1, end=clean.length())
+  let local_part = parts[0].to_owned()
+  let domain_part = parts[1].to_owned()
+  if local_part.is_empty() || domain_part.is_empty() {
+    return Err("Invalid email address format")
+  }
   if !domain_part.contains(".") ||
     domain_part.has_prefix(".") ||
     domain_part.has_suffix(".") ||

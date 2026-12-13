@@ -14,7 +14,11 @@ pub fn view_auth_gate(
   ]
   if !s.session_checked {
     card_body.push(
-      @html.div(class="auth-gate-status", "Checking your session..."),
+      @html.div(
+        class="auth-gate-status",
+        attrs=@html.Attrs::build().role("status").aria_live("polite"),
+        "Checking your session...",
+      ),
     )
   } else if s.session.authenticated && s.session.banned {
     let who = s.session.email.unwrap_or("Your account")
@@ -66,8 +70,11 @@ pub fn view_auth_gate(
       @html.button(
         type_="button",
         class="action-btn primary auth-gate-btn",
+        disabled=s.auth_starting,
         on_click=emit(StartLogin),
-        if s.is_localhost {
+        if s.auth_starting {
+          "Signing in..."
+        } else if s.is_localhost {
           "Sign in (Local Admin)"
         } else {
           "Sign in with Google"
@@ -79,6 +86,7 @@ pub fn view_auth_gate(
         @html.button(
           type_="button",
           class="action-btn auth-gate-btn",
+          disabled=s.auth_starting,
           on_click=emit(DevSignInLocalReader),
           "Sign in as Local Reader (guest@local.test)",
         ),

@@ -1,0 +1,26 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "pubs_backend/transport"
+
+import {
+  "pubs_backend/llm",
+  "vigoo/openapi_client_runtime/transport/wasi_http_p3",
+}
+
+// Values
+pub async fn call_configured_llm(@llm.ResolvedLlmConfig, String, String, String) -> Result[@llm.ParsedEnrichment, String]
+
+pub async fn fetch_google_place_details(String, String) -> Result[@llm.GooglePlaceCandidate?, String]
+
+pub async fn http_get_text(Bool, String, String, Array[(String, String)], max_bytes? : Int32) -> Result[(Int32, String), String]
+
+pub async fn search_google_place(String, String, bias_lat_lng? : (Double, Double)?) -> Result[@llm.GooglePlaceCandidate?, String]
+
+pub fn wasi_p3_transport(max_bytes? : Int32, connect_timeout_ms? : UInt64, first_byte_timeout_ms? : UInt64, between_bytes_timeout_ms? : UInt64) -> @wasi_http_p3.WasiHttpP3Transport[@wasi_http_p3.WasiP3ClientFn]
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

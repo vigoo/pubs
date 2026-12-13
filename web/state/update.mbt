@@ -11,6 +11,7 @@ pub fn init_state(
     session: @domain.SessionInfo::anonymous(),
     session_checked: false,
     session_request_id: 0,
+    auth_starting: false,
     auth_error: None,
     map_initialized: false,
     is_localhost,
@@ -18,8 +19,10 @@ pub fn init_state(
     load_state: Loading,
     load_request_id: 0,
     edit_req_id: 0,
+    session_edit_req_floor: 0,
     delete_req_id: 0,
     enrichment_req_id: 0,
+    session_enrichment_req_floor: 0,
     modal_seq: 0,
     filters: @domain.FilterState::default(),
     derived: @domain.CatalogView::empty(),
@@ -47,6 +50,7 @@ pub fn init_state(
 fn clear_private_catalog_state(
   s : AppState,
   next_session : @domain.SessionInfo,
+  auth_error~ : String? = None,
   toast~ : Toast? = None,
 ) -> (AppState, Array[Effect]) {
   let effs : Array[Effect] = [
@@ -57,10 +61,14 @@ fn clear_private_catalog_state(
   if s.map_initialized {
     effs.push(DestroyMap)
   }
+  let next_edit_id = s.edit_req_id + 1
+  let next_enrich_id = s.enrichment_req_id + 1
   let next : AppState = {
     ..s,
     session: next_session,
     session_checked: true,
+    auth_starting: false,
+    auth_error,
     capabilities: @domain.RepoCapabilities::read_only(),
     map_initialized: false,
     catalog: @domain.CatalogSnapshot::empty(),
@@ -74,8 +82,10 @@ fn clear_private_catalog_state(
     confirm_delete_id: None,
     deleting_id: None,
     delete_req_id: s.delete_req_id + 1,
-    edit_req_id: s.edit_req_id + 1,
-    enrichment_req_id: s.enrichment_req_id + 1,
+    edit_req_id: next_edit_id,
+    session_edit_req_floor: next_edit_id,
+    enrichment_req_id: next_enrich_id,
+    session_enrichment_req_floor: next_enrich_id,
     enrichment: NoEnrichment,
     modal: NoModal,
     modal_seq: s.modal_seq + 1,
@@ -668,8 +678,62 @@ fn open_place_after_mutation(
 }
 
 ///|
+/// Reject any in-flight catalog/mutation/modal response that arrived after sign-out,
+/// after a ban, or with a stale monotonic request/modal sequence ID. This guarantees
+/// zero post-sign-out data/toast leaks and prevents stale 401/403 failures from
+/// killing a newly established session.
+fn is_stale_or_signed_out_async_msg(s : AppState, msg : Msg) -> Bool {
+  let active = s.session.authenticated && !s.session.banned
+  match msg {
+    CatalogLoaded(id, _) | CatalogLoadFailed(id, _) =>
+      !active || id != s.load_request_id
+    PlaceUpdated(id, _) | PlaceUpdateFailed(_, id, _) =>
+      !active || id <= s.session_edit_req_floor
+    PlaceDeleted(id, _) | PlaceDeleteFailed(_, id, _) =>
+      !active || id != s.delete_req_id
+    EnrichmentApplied(id, _) | EnrichmentApplyFailed(_, id, _) =>
+      !active || id <= s.session_enrichment_req_floor
+    EnrichmentLoaded(_, id, _)
+    | EnrichmentLoadFailed(_, id, _)
+    | EnrichmentGenerated(_, id, _)
+    | EnrichmentFailed(_, id, _)
+    | EnrichmentDiscarded(_, id)
+    | EnrichmentDiscardFailed(_, id, _) =>
+      !active || id != s.enrichment_req_id
+    TombstonesLoaded(seq, _)
+    | TombstonesLoadFailed(seq, _)
+    | PlaceRestored(seq, _)
+    | PlaceRestoreFailed(seq, _, _)
+    | QuickAddPreviewReady(seq, _)
+    | QuickAddPreviewFailed(seq, _)
+    | PlaceCreated(seq, _)
+    | PlaceCreateFailed(seq, _)
+    | SyncStatusLoaded(seq, _)
+    | SyncStatusLoadFailed(seq, _)
+    | SyncCsvCompleted(seq, _)
+    | SyncCsvFailed(seq, _)
+    | SyncRssCompleted(seq, _)
+    | SyncRssFailed(seq, _)
+    | SyncScheduleSaved(seq, _)
+    | SyncScheduleFailed(seq, _)
+    | BackupExported(seq, _, _)
+    | BackupExportFailed(seq, _)
+    | BackupRestored(seq, _)
+    | BackupRestoreFailed(seq, _)
+    | UsersLoaded(seq, _)
+    | UsersLoadFailed(seq, _)
+    | UserBanUpdated(seq, _)
+    | UserBanFailed(seq, _) => !active || seq != s.modal_seq
+    _ => false
+  }
+}
+
+///|
 /// Pure TEA state transition function. Returns the next `AppState` and typed `Effect`s.
 pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
+  if is_stale_or_signed_out_async_msg(s, msg) {
+    return (s, [])
+  }
   match msg {
     CatalogLoaded(req_id, snap) => {
       if req_id != s.load_request_id {
@@ -682,8 +746,18 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
       if req_id != s.load_request_id {
         return (s, [])
       }
-      if err is Unauthorized || err is Forbidden(_) {
+      if err is Unauthorized {
         return reconcile_auth_error_with_effects(s, err)
+      }
+      if err is Forbidden(_) {
+        // Record Failed(err) before re-checking session so if `/api/auth/me`
+        // still succeeds, SessionLoaded will NOT spin into an infinite reload loop.
+        let base_failed : AppState = if s.load_state == Ready {
+          s
+        } else {
+          { ..s, load_state: Failed(err) }
+        }
+        return reconcile_auth_error_with_effects(base_failed, err)
       }
       if s.load_state == Ready {
         (
@@ -721,6 +795,7 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
           {
             ..s,
             session_checked: true,
+            auth_starting: false,
             auth_error: Some(msg),
             session: @domain.SessionInfo::anonymous(),
             capabilities: @domain.RepoCapabilities::read_only(),
@@ -729,33 +804,56 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
         )
       } else {
         let next_req = s.session_request_id + 1
-        ({ ..s, session_request_id: next_req, auth_error: None }, [LoadSession(next_req)])
+        (
+          {
+            ..s,
+            session_request_id: next_req,
+            auth_starting: false,
+            auth_error: None,
+          },
+          [LoadSession(next_req)],
+        )
       }
     SessionLoaded(req_id, session) => {
       if req_id != s.session_request_id {
         return (s, [])
       }
-      if !session.authenticated || session.banned {
-        return clear_private_catalog_state(
-          { ..s, auth_error: None },
+      if !session.authenticated {
+        let (next, effs) = clear_private_catalog_state(
+          s,
           session,
+          auth_error=None,
+          toast=s.toast,
+        )
+        effs.push(ClearAuthSession)
+        return (next, effs)
+      }
+      if session.banned {
+        return clear_private_catalog_state(
+          s,
+          session,
+          auth_error=None,
           toast=s.toast,
         )
       }
+      let was_authed = s.session.authenticated && !s.session.banned
       let caps = @domain.RepoCapabilities::from_session(session)
       let mut next : AppState = {
         ..s,
         session,
         session_checked: true,
+        auth_starting: false,
         auth_error: None,
         capabilities: caps,
+        toast: if !was_authed { None } else { s.toast },
+        map_error: if !was_authed { None } else { s.map_error },
       }
       let effects : Array[Effect] = []
       if !next.map_initialized {
         next = { ..next, map_initialized: true }
         effects.push(InitMap(next.map_style))
       }
-      if next.load_state != Ready {
+      if !was_authed || next.load_state == Loading {
         let next_load = next.load_request_id + 1
         next = { ..next, load_state: Loading, load_request_id: next_load }
         effects.push(LoadCatalog(next_load))
@@ -771,22 +869,37 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
       }
       (next, effects)
     }
-    SessionLoadFailed(req_id, _err) => {
+    SessionLoadFailed(req_id, err) => {
       if req_id != s.session_request_id {
         return (s, [])
       }
-      clear_private_catalog_state(
-        { ..s, auth_error: None },
+      let (next, effs) = clear_private_catalog_state(
+        s,
         @domain.SessionInfo::anonymous(),
+        auth_error=Some(err.message()),
         toast=s.toast,
       )
+      if err is Unauthorized || err is Forbidden(_) {
+        effs.push(ClearAuthSession)
+      }
+      (next, effs)
     }
-    StartLogin => ({ ..s, auth_error: None }, [StartAuthLogin])
+    StartLogin =>
+      if s.auth_starting {
+        (s, [])
+      } else {
+        ({ ..s, auth_starting: true, auth_error: None }, [StartAuthLogin])
+      }
     AuthLoginResult(mode, err_msg) =>
       if mode == "local_test" && s.is_localhost {
         let next_req = s.session_request_id + 1
         (
-          { ..s, session_request_id: next_req, auth_error: None },
+          {
+            ..s,
+            session_request_id: next_req,
+            auth_starting: false,
+            auth_error: None,
+          },
           [
             SetLocalTestAuthUser("editor@local.test", "Local Admin"),
             LoadSession(next_req),
@@ -798,17 +911,22 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
         } else {
           err_msg
         }
-        ({ ..s, auth_error: Some(msg) }, [])
+        ({ ..s, auth_starting: false, auth_error: Some(msg) }, [])
       } else {
-        (s, [])
+        ({ ..s, auth_starting: false }, [])
       }
     DevSignInLocal =>
-      if !s.is_localhost {
+      if !s.is_localhost || s.auth_starting {
         (s, [])
       } else {
         let next_req = s.session_request_id + 1
         (
-          { ..s, session_request_id: next_req, auth_error: None },
+          {
+            ..s,
+            session_request_id: next_req,
+            auth_starting: true,
+            auth_error: None,
+          },
           [
             SetLocalTestAuthUser("editor@local.test", "Local Admin"),
             LoadSession(next_req),
@@ -816,12 +934,17 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
         )
       }
     DevSignInLocalReader =>
-      if !s.is_localhost {
+      if !s.is_localhost || s.auth_starting {
         (s, [])
       } else {
         let next_req = s.session_request_id + 1
         (
-          { ..s, session_request_id: next_req, auth_error: None },
+          {
+            ..s,
+            session_request_id: next_req,
+            auth_starting: true,
+            auth_error: None,
+          },
           [
             SetLocalTestAuthUser("guest@local.test", "Local Reader"),
             LoadSession(next_req),
@@ -830,8 +953,9 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
       }
     SignOut => {
       let (next, effs) = clear_private_catalog_state(
-        { ..s, session_request_id: s.session_request_id + 1, auth_error: None },
+        { ..s, session_request_id: s.session_request_id + 1 },
         @domain.SessionInfo::anonymous(),
+        auth_error=None,
         toast=Some({ kind: Info, message: "Signed out." }),
       )
       effs.push(ClearAuthSession)
@@ -2918,7 +3042,7 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
     }
     // ---------- Admin Users & Bans Workflow ----------
     OpenUsersModal =>
-      if !s.capabilities.can_edit {
+      if !s.capabilities.can_edit || s.is_modal_busy() || s.is_picking_coord() {
         (s, [])
       } else {
         let next_seq = s.modal_seq + 1
@@ -2928,6 +3052,7 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
             modal_seq: next_seq,
             modal: UsersModal(UsersModalState::initial()),
             map_mode: Browse,
+            mobile_sidebar_open: false,
           },
           [
             SetMapMode(Browse),
@@ -2995,13 +3120,13 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
           )
         _ => (s, [])
       }
-    SubmitBanUser(raw_email, reason_opt) =>
+    SubmitBanForm =>
       if !s.capabilities.can_edit {
         (s, [])
       } else {
         match s.modal {
-          UsersModal(um) if um.busy_email is None => {
-            let trimmed = raw_email.trim().to_owned()
+          UsersModal(um) if !um.loading && um.busy_email is None => {
+            let trimmed = um.ban_email_input.trim().to_owned().to_lower()
             if trimmed.is_empty() || !trimmed.contains("@") {
               (
                 {
@@ -3014,10 +3139,7 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
                 [],
               )
             } else {
-              let clean_reason = match reason_opt {
-                Some(r) => opt_trimmed(r)
-                None => opt_trimmed(um.ban_reason_input)
-              }
+              let clean_reason = opt_trimmed(um.ban_reason_input)
               (
                 {
                   ..s,
@@ -3034,13 +3156,48 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
           _ => (s, [])
         }
       }
+    SubmitBanUser(raw_email) =>
+      if !s.capabilities.can_edit {
+        (s, [])
+      } else {
+        match s.modal {
+          UsersModal(um) if um.busy_email is None => {
+            let trimmed = raw_email.trim().to_owned().to_lower()
+            if trimmed.is_empty() || !trimmed.contains("@") {
+              (
+                {
+                  ..s,
+                  modal: UsersModal({
+                    ..um,
+                    error: Some("Enter a valid email address to ban."),
+                  }),
+                },
+                [],
+              )
+            } else {
+              (
+                {
+                  ..s,
+                  modal: UsersModal({
+                    ..um,
+                    busy_email: Some(trimmed),
+                    error: None,
+                  }),
+                },
+                [BanUser(s.modal_seq, trimmed, None)],
+              )
+            }
+          }
+          _ => (s, [])
+        }
+      }
     SubmitUnbanUser(email) =>
       if !s.capabilities.can_edit {
         (s, [])
       } else {
         match s.modal {
           UsersModal(um) if um.busy_email is None => {
-            let trimmed = email.trim().to_owned()
+            let trimmed = email.trim().to_owned().to_lower()
             if trimmed.is_empty() {
               (s, [])
             } else {
@@ -3072,6 +3229,8 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
             } else {
               "Unbanned \{entry.email}."
             }
+            let matched_form = um.ban_email_input.trim().to_owned().to_lower() ==
+              entry.email
             (
               {
                 ..s,
@@ -3079,8 +3238,8 @@ pub fn update(s : AppState, msg : Msg) -> (AppState, Array[Effect]) {
                   ..um,
                   users: next_users,
                   busy_email: None,
-                  ban_email_input: "",
-                  ban_reason_input: "",
+                  ban_email_input: if matched_form { "" } else { um.ban_email_input },
+                  ban_reason_input: if matched_form { "" } else { um.ban_reason_input },
                   error: None,
                 }),
                 toast: Some({ kind: Success, message: msg }),

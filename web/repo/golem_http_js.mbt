@@ -53,7 +53,7 @@ priv struct PubsBrowserTransport {
 fn PubsBrowserTransport::new(timeout_ms~ : Int32) -> PubsBrowserTransport {
   {
     inner: @js_fetch.JsFetchTransport::new(
-      credentials="same-origin",
+      credentials="omit",
       redirect="manual",
       timeout_ms~,
     ),
@@ -554,7 +554,7 @@ pub impl CatalogRepository for GolemHttpRepository with fn load_session(
   spawn_api_call(
     async fn() {
       let info = client.catalog_agent_auth_me() catch {
-        @pubs_api.ApiError::Api(status~, ..) if status == 401 || status == 403 =>
+        @pubs_api.ApiError::Api(status~, ..) if status == 401 =>
           return Ok(@domain.SessionInfo::anonymous())
         err => return Err(map_api_error(err))
       }

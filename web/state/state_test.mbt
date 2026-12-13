@@ -535,7 +535,7 @@ test "Admin Users modal loads users, validates ban input, and updates ban/unban 
   }
   let (s2, _) = @state.update(s1, UsersLoaded(1, [u_reader]))
   // Invalid email rejected locally
-  let (s_bad, e_bad) = @state.update(s2, SubmitBanUser("not-an-email", None))
+  let (s_bad, e_bad) = @state.update(s2, SubmitBanUser("not-an-email"))
   assert_eq(e_bad, [])
   assert_true(
     match s_bad.modal {
@@ -543,11 +543,15 @@ test "Admin Users modal loads users, validates ban input, and updates ban/unban 
       _ => false
     },
   )
-  // Valid ban emits BanUser(1, email, reason) and marks busy_email
-  let (s3, e3) = @state.update(
-    s2,
-    SubmitBanUser("guest@local.test", Some("Abuse")),
-  )
+  // Draft reason in top form must NOT bleed into per-row SubmitBanUser
+  let (s2_draft, _) = @state.update(s2, UsersBanReasonChanged("Top draft reason"))
+  let (s2_row, e2_row) = @state.update(s2_draft, SubmitBanUser("guest@local.test"))
+  assert_eq(e2_row, [BanUser(1, "guest@local.test", None)])
+  assert_true(s2_row.is_modal_busy())
+  // Top form SubmitBanForm sends normalized email + reason and clears form when matching
+  let (s2_f1, _) = @state.update(s2, UsersBanEmailChanged("  Guest@Local.Test "))
+  let (s2_f2, _) = @state.update(s2_f1, UsersBanReasonChanged("Abuse"))
+  let (s3, e3) = @state.update(s2_f2, SubmitBanForm)
   assert_eq(e3, [BanUser(1, "guest@local.test", Some("Abuse"))])
   assert_true(s3.is_modal_busy())
   let u_banned : @domain.UserListEntry = {
@@ -561,7 +565,10 @@ test "Admin Users modal loads users, validates ban input, and updates ban/unban 
   assert_false(s4.is_modal_busy())
   assert_true(
     match s4.modal {
-      UsersModal(um) => um.users.length() == 1 && um.users[0].banned
+      UsersModal(um) =>
+        um.users.length() == 1 &&
+        um.users[0].banned &&
+        um.ban_email_input.is_empty()
       _ => false
     },
   )
@@ -575,4 +582,101 @@ test "Admin Users modal loads users, validates ban input, and updates ban/unban 
       _ => false
     },
   )
+}
+
+///|
+test "Round 1 security fixes: SignOut drops stale responses, StartLogin blocks double-click, and SessionLoadFailed surfaces errors" {
+  // 1. StartLogin sets auth_starting and rejects concurrent double-click
+  let (s0, _) = @state.init_state(is_localhost=false)
+  let (s_start, e_start) = @state.update(s0, StartLogin)
+  assert_eq(s_start.auth_starting, true)
+  assert_eq(e_start, [StartAuthLogin])
+  let (_, e_dup) = @state.update(s_start, StartLogin)
+  assert_eq(e_dup, [])
+  // 2. SessionLoadFailed(Forbidden) surfaces auth_error and clears unusable token
+  let (s_cb, _) = @state.update(s0, PkceCallbackDone(true, ""))
+  let (s_unv, e_unv) = @state.update(
+    s_cb,
+    SessionLoadFailed(1, Forbidden("Verified email required")),
+  )
+  assert_eq(s_unv.auth_error, Some("Verified email required"))
+  assert_true(e_unv.contains(ClearAuthSession))
+  // 3. Stale in-flight mutation success/failure after SignOut is completely dropped
+  let s_admin = boot_authenticated_state(sample_editor_session())
+  let (s_cat, _) = @state.update(s_admin, CatalogLoaded(1, sample_snapshot()))
+  let (s_sel, _) = @state.update(s_cat, SelectPlace("p1"))
+  let (s_ed, _) = @state.update(s_sel, StartEditPlace("p1"))
+  let (s_mod, _) = @state.update(s_ed, EditFormChanged(Notes("Private note")))
+  let (s_sub, _) = @state.update(s_mod, SubmitEditPlace)
+  let (s_out, _) = @state.update(s_sub, SignOut)
+  let p1 = sample_snapshot().get("p1").unwrap()
+  let (s_after_stale_ok, e_stale_ok) = @state.update(
+    s_out,
+    PlaceUpdated(1, p1),
+  )
+  assert_eq(s_after_stale_ok.catalog.places.length(), 0)
+  assert_eq(e_stale_ok, [])
+  // Even after quickly signing back in, stale req_id=1 Unauthorized cannot kill new session
+  let (s_relog_cb, _) = @state.update(s_out, PkceCallbackDone(true, ""))
+  let (s_relog, _) = @state.update(
+    s_relog_cb,
+    SessionLoaded(s_relog_cb.session_request_id, sample_reader_session()),
+  )
+  let (s_after_stale_err, e_stale_err) = @state.update(
+    s_relog,
+    PlaceUpdateFailed("p1", 1, Unauthorized),
+  )
+  assert_eq(s_after_stale_err.session.authenticated, true)
+  assert_eq(e_stale_err, [])
+  // 4. CatalogLoadFailed(Forbidden) does not loop infinitely if SessionLoaded stays authed
+  let (s_cat_forb, e_cat_forb) = @state.update(
+    s_relog,
+    CatalogLoadFailed(s_relog.load_request_id, Forbidden("Gateway 403")),
+  )
+  assert_true(s_cat_forb.load_state is Failed(Forbidden(_)))
+  assert_true(e_cat_forb.any(fn(eff) { eff is LoadSession(_) }))
+  let (_, e_no_loop) = @state.update(
+    s_cat_forb,
+    SessionLoaded(s_cat_forb.session_request_id, sample_reader_session()),
+  )
+  assert_false(e_no_loop.any(fn(eff) { eff is LoadCatalog(_) }))
+  // 5. Round 2 fixes:
+  // - bfcache cancel resets auth_starting
+  let (s_cancelled, _) = @state.update(
+    s_start,
+    AuthLoginResult("cancelled", ""),
+  )
+  assert_eq(s_cancelled.auth_starting, false)
+  // - Re-login clears stale "Signed out." toast
+  assert_eq(s_relog.toast, None)
+  // - UsersModal blocks SubmitBanForm while initial LoadUsers is still loading
+  let (s_uopen, _) = @state.update(s_admin, OpenUsersModal)
+  let (s_utype, _) = @state.update(
+    s_uopen,
+    UsersBanEmailChanged("early@example.com"),
+  )
+  let (_, e_early_ban) = @state.update(s_utype, SubmitBanForm)
+  assert_eq(e_early_ban, [])
+  // - In-session EnrichmentApplied still updates catalog even if editor switched venues mid-flight
+  let (s_e1, _) = @state.update(s_cat, SelectPlace("p1"))
+  let prop : @domain.EnrichmentProposal = {
+    job_id: "j1",
+    summary: "Updated notes",
+    patch: { ..@domain.PlacePatch::keep_all(), notes: Set("Enriched note") },
+    google_place_id: None,
+    google_maps_uri: None,
+    google_primary_type: None,
+    google_types: [],
+    has_changes: true,
+    sources_consulted: [],
+    warnings: [],
+    generated_at: "2026-12-13T12:00:00Z",
+  }
+  let (s_e2, _) = @state.update(s_e1, EnrichmentLoaded("p1", 1, Some(prop)))
+  let (s_e3, _) = @state.update(s_e2, ApplyEnrichment("p1"))
+  // Switch to p2 while ApplyEnrichment(req_id=2) is in flight -> bumps enrichment_req_id to 3
+  let (s_e4, _) = @state.update(s_e3, SelectPlace("p2"))
+  let updated_p1 : @domain.Place = { ..p1, notes: Some("Enriched note") }
+  let (s_e5, _) = @state.update(s_e4, EnrichmentApplied(2, updated_p1))
+  assert_eq(s_e5.catalog.get("p1").unwrap().notes, Some("Enriched note"))
 }

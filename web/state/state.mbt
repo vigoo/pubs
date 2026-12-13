@@ -523,7 +523,8 @@ pub(all) enum Msg {
   UsersLoadFailed(Int32, @domain.RepoError)
   UsersBanEmailChanged(String)
   UsersBanReasonChanged(String)
-  SubmitBanUser(String, String?)
+  SubmitBanForm
+  SubmitBanUser(String)
   SubmitUnbanUser(String)
   UserBanUpdated(Int32, @domain.UserListEntry)
   UserBanFailed(Int32, @domain.RepoError)
@@ -540,6 +541,7 @@ pub(all) struct AppState {
   session : @domain.SessionInfo
   session_checked : Bool
   session_request_id : Int32
+  auth_starting : Bool
   auth_error : String?
   map_initialized : Bool
   is_localhost : Bool
@@ -547,8 +549,10 @@ pub(all) struct AppState {
   load_state : @domain.LoadState
   load_request_id : Int32
   edit_req_id : Int32
+  session_edit_req_floor : Int32
   delete_req_id : Int32
   enrichment_req_id : Int32
+  session_enrichment_req_floor : Int32
   modal_seq : Int32
   filters : @domain.FilterState
   derived : @domain.CatalogView

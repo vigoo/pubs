@@ -1,0 +1,1267 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "pubs_backend"
+
+import {
+  "golemcloud/golem_sdk/agents",
+  "golemcloud/golem_sdk/config",
+  "golemcloud/golem_sdk/interface/golem/agent/common",
+  "golemcloud/golem_sdk/interface/golem/agent/host",
+  "golemcloud/golem_sdk/interface/wasi/clocks/system-clock",
+  "golemcloud/golem_sdk/permissions",
+  "golemcloud/golem_sdk/rpc",
+  "golemcloud/golem_sdk/schema",
+  "golemcloud/golem_sdk/schema_model",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "pubs_backend/domain",
+  "pubs_backend/untappd",
+}
+
+// Values
+pub fn apply_place_patch(Place, PlacePatch, mark_manual? : Bool) -> Result[Place, ApiError]
+
+pub fn cabi_realloc(Int32, Int32, Int32, Int32) -> Int32
+
+pub fn checkin_dedup_key(BeerCheckin) -> String
+
+pub fn collect_auth_config_overrides(AuthConfigOverride, Array[String]) -> Array[@common.TypedAgentConfigValue] raise @common.AgentError
+
+pub fn collect_catalog_config_overrides(CatalogConfigOverride, Array[String]) -> Array[@common.TypedAgentConfigValue] raise @common.AgentError
+
+pub fn collect_enricher_config_overrides(EnricherConfigOverride, Array[String]) -> Array[@common.TypedAgentConfigValue] raise @common.AgentError
+
+pub async fn fetch_and_parse_untappd_rss(String) -> Result[Array[@untappd.ParsedUntappdVenue], ApiError]
+
+pub fn[T] first_some(T?, T?) -> T?
+
+pub fn identity_keys_for_place(Place) -> Array[String]
+
+pub fn is_active_place(Place) -> Bool
+
+pub fn is_email_allowlisted(String, Array[String]) -> Bool
+
+pub fn is_place_closed(Place) -> Bool
+
+pub fn is_valid_coords(Double, Double) -> Bool
+
+pub fn max_opt_str(String?, String?) -> String?
+
+pub fn merge_beer_checkins(Array[BeerCheckin], Array[BeerCheckin], Int32, Int32, Double?, Double?, max_beers? : Int32) -> BeerMergeResult
+
+pub fn min_opt_str(String?, String?) -> String?
+
+pub fn now_utc_iso() -> String
+
+pub fn place_country_key(Place) -> String
+
+pub fn place_country_key_typed(Place) -> @domain.CountryKey
+
+pub fn place_country_name(Place) -> String
+
+pub fn place_to_summary(Place) -> PubSummary
+
+pub fn place_town_key(Place) -> String
+
+pub fn place_town_key_typed(Place) -> @domain.TownKey
+
+pub fn place_town_name(Place) -> String
+
+pub fn require_catalog_agent(@common.Principal) -> Result[String, ApiError]
+
+pub fn require_editor(@common.Principal, Array[String]) -> Result[String, ApiError]
+
+pub fn require_internal_caller(@common.Principal) -> Result[String, ApiError]
+
+pub fn require_sync_agent(@common.Principal) -> Result[String, ApiError]
+
+pub fn safe_http_url(String) -> String?
+
+pub fn sanitize_place(Place) -> Result[Place, ApiError]
+
+pub fn session_from_principal(@common.Principal, Array[String]) -> SessionInfo
+
+pub fn slug_key(String) -> String
+
+pub fn untappd_venues_to_places(Array[@untappd.ParsedUntappdVenue], Map[String, Place]) -> Array[Place]
+
+pub fn wasmExportAsyncInitialize(Int32, Int32, Int32) -> Int32
+
+pub fn wasmExportAsyncInvokeGolemAgentGuest(Int32, Int32, Int32) -> Int32
+
+pub fn wasmExportAsyncInvokeGolemToolGuest(Int32, Int32, Int32) -> Int32
+
+pub fn wasmExportAsyncInvokeToolMiddleware(Int32, Int32, Int32) -> Int32
+
+pub fn wasmExportAsyncLoad(Int32, Int32, Int32) -> Int32
+
+pub fn wasmExportAsyncSave(Int32, Int32, Int32) -> Int32
+
+pub fn wasmExportDiscoverAgentTypes() -> Int32
+
+pub fn wasmExportDiscoverAgentTypesPostReturn(Int32) -> Unit
+
+pub fn wasmExportDiscoverToolMiddlewares() -> Int32
+
+pub fn wasmExportDiscoverToolMiddlewaresPostReturn(Int32) -> Unit
+
+pub fn wasmExportDiscoverTools() -> Int32
+
+pub fn wasmExportDiscoverToolsPostReturn(Int32) -> Unit
+
+pub fn wasmExportGetDefinition() -> Int32
+
+pub fn wasmExportGetDefinitionPostReturn(Int32) -> Unit
+
+pub fn wasmExportGetTool(Int32, Int32) -> Int32
+
+pub fn wasmExportGetToolMiddleware(Int32, Int32) -> Int32
+
+pub fn wasmExportGetToolMiddlewarePostReturn(Int32) -> Unit
+
+pub fn wasmExportGetToolPostReturn(Int32) -> Unit
+
+pub fn wasmExportInitialize(Int32) -> Int32
+
+pub fn wasmExportInvokeGolemAgentGuest(Int32) -> Int32
+
+pub fn wasmExportInvokeGolemToolGuest(Int32) -> Int32
+
+pub fn wasmExportInvokeToolMiddleware(Int32) -> Int32
+
+pub fn wasmExportLoad(Int32, Int32, Int32, Int32) -> Int32
+
+pub fn wasmExportSave() -> Int32
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum ApiError {
+  Forbidden(String)
+  NotFound(String)
+  Validation(String)
+  Conflict(String)
+  Upstream(String)
+}
+pub impl @schema.FromSchema for ApiError
+pub impl @schema.FromWire for ApiError
+pub impl @schema.IntoSchema for ApiError
+pub impl @schema.IntoWire for ApiError
+pub impl @schema.WireSchema for ApiError
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ApplyEnrichmentRequest {
+  selected_fields : Array[String]?
+}
+pub impl @schema.FromSchema for ApplyEnrichmentRequest
+pub impl @schema.FromWire for ApplyEnrichmentRequest
+pub impl @schema.IntoSchema for ApplyEnrichmentRequest
+pub impl @schema.IntoWire for ApplyEnrichmentRequest
+pub impl @schema.WireSchema for ApplyEnrichmentRequest
+
+pub struct AuthAgent {
+  // private fields
+}
+pub fn AuthAgent::config_info(Self) -> AuthClientConfig
+pub fn AuthAgent::login(Self, @common.Principal) -> @schema.UnstructuredText[@schema.AnyLanguage]
+
+pub(all) struct AuthAgentClient {
+  client : @rpc.AgentClient
+}
+pub async fn AuthAgentClient::config_info(Self, scope_card? : @permissions.ScopeCard) -> @rpc.InvocationResult[AuthClientConfig]
+pub fn AuthAgentClient::drop(Self) -> Unit
+pub fn AuthAgentClient::get_phantom(@schema.Uuid) -> Self raise @common.AgentError
+pub fn AuthAgentClient::get_phantom_with_config(@schema.Uuid, AuthConfigOverride) -> Self raise @common.AgentError
+pub async fn AuthAgentClient::login(Self, scope_card? : @permissions.ScopeCard) -> @rpc.InvocationResult[@schema.UnstructuredText[@schema.AnyLanguage]]
+pub fn AuthAgentClient::new_phantom() -> Self raise @common.AgentError
+pub fn AuthAgentClient::new_phantom_with_config(AuthConfigOverride) -> Self raise @common.AgentError
+pub fn AuthAgentClient::schedule_cancelable_config_info(Self, @system-clock.Instant) -> @rpc.CancelableScheduledInvocationReceipt raise @common.AgentError
+pub fn AuthAgentClient::schedule_cancelable_login(Self, @system-clock.Instant) -> @rpc.CancelableScheduledInvocationReceipt raise @common.AgentError
+pub fn AuthAgentClient::schedule_config_info(Self, @system-clock.Instant) -> @rpc.ScheduledInvocationReceipt raise @common.AgentError
+pub fn AuthAgentClient::schedule_login(Self, @system-clock.Instant) -> @rpc.ScheduledInvocationReceipt raise @common.AgentError
+pub async fn[T] AuthAgentClient::scoped_get_phantom(@schema.Uuid, async (Self) -> T) -> T
+pub async fn[T] AuthAgentClient::scoped_get_phantom_with_config(@schema.Uuid, AuthConfigOverride, async (Self) -> T) -> T
+pub async fn[T] AuthAgentClient::scoped_new_phantom(async (Self) -> T) -> T
+pub async fn[T] AuthAgentClient::scoped_new_phantom_with_config(AuthConfigOverride, async (Self) -> T) -> T
+pub fn AuthAgentClient::set_default_scope_card(Self, @permissions.ScopeCard?) -> Unit
+pub fn AuthAgentClient::trigger_config_info(Self) -> @rpc.InvocationMetadata raise @common.AgentError
+pub fn AuthAgentClient::trigger_login(Self) -> @rpc.InvocationMetadata raise @common.AgentError
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct AuthClientConfig {
+  auth_mode : String
+  authorize_url : String?
+  token_url : String?
+}
+pub impl @schema.FromSchema for AuthClientConfig
+pub impl @schema.FromWire for AuthClientConfig
+pub impl @schema.IntoSchema for AuthClientConfig
+pub impl @schema.IntoWire for AuthClientConfig
+pub impl @schema.WireSchema for AuthClientConfig
+
+pub(all) struct AuthConfig {
+  public_origin : String
+  auth_mode : String
+  pkce_authorize_url : String
+  pkce_token_url : String
+}
+
+pub(all) struct AuthConfigOverride {
+  public_origin : String?
+  auth_mode : String?
+  pkce_authorize_url : String?
+  pkce_token_url : String?
+}
+pub fn AuthConfigOverride::empty() -> Self
+pub impl @rpc.AgentConfigOverrides for AuthConfigOverride
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct BackupSnapshot {
+  format : String
+  schema_version : Int32
+  exported_at : String
+  exported_by : String
+  next_manual_seq : Int32
+  places : Array[Place]
+  tombstones : Array[TombstoneEntry]
+  deleted_places : Array[Place]
+  sync_config : BackupSyncConfig?
+}
+pub impl @schema.FromSchema for BackupSnapshot
+pub impl @schema.FromWire for BackupSnapshot
+pub impl @schema.IntoSchema for BackupSnapshot
+pub impl @schema.IntoWire for BackupSnapshot
+pub impl @schema.WireSchema for BackupSnapshot
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct BackupSyncConfig {
+  enabled : Bool
+  interval_secs : Int32
+  rss_url_masked : String?
+}
+pub impl @schema.FromSchema for BackupSyncConfig
+pub impl @schema.FromWire for BackupSyncConfig
+pub impl @schema.IntoSchema for BackupSyncConfig
+pub impl @schema.IntoWire for BackupSyncConfig
+pub impl @schema.WireSchema for BackupSyncConfig
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct BanUserRequest {
+  email : String
+  reason : String?
+}
+pub impl @schema.FromSchema for BanUserRequest
+pub impl @schema.FromWire for BanUserRequest
+pub impl @schema.IntoSchema for BanUserRequest
+pub impl @schema.IntoWire for BanUserRequest
+pub impl @schema.WireSchema for BanUserRequest
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct BeerCheckin {
+  checkin_id : String
+  beer_name : String
+  brewery_name : String
+  beer_type : String
+  abv : Double?
+  rating : Double?
+  serving_type : String?
+  created_at : String
+  checkin_url : String?
+  photo_url : String?
+}
+pub impl @schema.FromSchema for BeerCheckin
+pub impl @schema.FromWire for BeerCheckin
+pub impl @schema.IntoSchema for BeerCheckin
+pub impl @schema.IntoWire for BeerCheckin
+pub impl @schema.WireSchema for BeerCheckin
+
+pub(all) struct BeerMergeResult {
+  beers : Array[BeerCheckin]
+  added : Int32
+  unique_beers : Int32
+  avg_rating : Double?
+}
+
+pub struct CatalogAgent {
+  // private fields
+}
+pub async fn CatalogAgent::apply_enrichment(Self, String, ApplyEnrichmentRequest, @common.Principal) -> Result[Place, ApiError]
+pub async fn CatalogAgent::auth_me(Self, @common.Principal) -> Result[SessionInfo, ApiError]
+pub async fn CatalogAgent::ban_user(Self, BanUserRequest, @common.Principal) -> Result[UserListEntry, ApiError]
+pub async fn CatalogAgent::configure_sync_schedule(Self, SyncScheduleRequest, @common.Principal) -> Result[SyncStatus, ApiError]
+pub async fn CatalogAgent::create_place(Self, CreatePlaceInput, @common.Principal) -> Result[Place, ApiError]
+pub async fn CatalogAgent::delete_place(Self, String, @common.Principal) -> Result[TombstoneEntry, ApiError]
+pub async fn CatalogAgent::discard_enrichment(Self, String, @common.Principal) -> Result[Unit, ApiError]
+pub async fn CatalogAgent::enrich_place(Self, String, @common.Principal) -> Result[EnrichmentProposal, ApiError]
+pub async fn CatalogAgent::export_backup(Self, @common.Principal) -> Result[BackupSnapshot, ApiError]
+pub async fn CatalogAgent::get_catalog(Self, @common.Principal) -> Result[Array[Place], ApiError]
+pub async fn CatalogAgent::get_country_towns(Self, String, @common.Principal) -> Result[Array[TownSummary], ApiError]
+pub async fn CatalogAgent::get_pending_enrichment(Self, String, @common.Principal) -> Result[EnrichmentProposal?, ApiError]
+pub async fn CatalogAgent::get_place(Self, String, @common.Principal) -> Result[Place?, ApiError]
+pub async fn CatalogAgent::get_sync_status(Self, @common.Principal) -> Result[SyncStatus, ApiError]
+pub async fn CatalogAgent::get_town_pubs(Self, String, String, @common.Principal) -> Result[Array[PubSummary], ApiError]
+pub async fn CatalogAgent::hydrate_backup_batch(Self, Int32, String, @common.Principal) -> Result[Unit, ApiError]
+pub async fn CatalogAgent::import_catalog_batch(Self, Array[Place], @common.Principal) -> Result[ImportReport, ApiError]
+pub async fn CatalogAgent::import_scheduled_untappd_places(Self, Array[Place], @common.Principal) -> Result[ImportReport, ApiError]
+pub async fn CatalogAgent::list_countries(Self, @common.Principal) -> Result[Array[CountrySummary], ApiError]
+pub fn CatalogAgent::list_ignored(Self, @common.Principal) -> Result[Array[Place], ApiError]
+pub fn CatalogAgent::list_tombstones(Self, @common.Principal) -> Result[Array[TombstoneEntry], ApiError]
+pub async fn CatalogAgent::list_users(Self, @common.Principal) -> Result[Array[UserListEntry], ApiError]
+pub fn CatalogAgent::load_snapshot(Bytes, @agents.SnapshotRestoreContext) -> Result[Self, String]
+pub async fn CatalogAgent::quick_add_commit(Self, QuickAddDraft, @common.Principal) -> Result[Place, ApiError]
+pub async fn CatalogAgent::quick_add_create(Self, QuickAddRequest, @common.Principal) -> Result[Place, ApiError]
+pub async fn CatalogAgent::quick_add_preview(Self, QuickAddRequest, @common.Principal) -> Result[QuickAddDraft, ApiError]
+pub async fn CatalogAgent::rebuild_hierarchy(Self, @common.Principal) -> Result[Int32, ApiError]
+pub async fn CatalogAgent::restore_backup(Self, RestoreBackupRequest, @common.Principal) -> Result[RestoreReport, ApiError]
+pub async fn CatalogAgent::restore_place(Self, String, @common.Principal) -> Result[Place, ApiError]
+pub async fn CatalogAgent::search_places(Self, String?, String?, String?, @common.Principal) -> Result[Array[Place], ApiError]
+pub async fn CatalogAgent::sync_untappd_csv(Self, UntappdCsvRequest, @common.Principal) -> Result[ImportReport, ApiError]
+pub async fn CatalogAgent::sync_untappd_rss(Self, UntappdRssRequest, @common.Principal) -> Result[ImportReport, ApiError]
+pub async fn CatalogAgent::unban_user(Self, UnbanUserRequest, @common.Principal) -> Result[UserListEntry, ApiError]
+pub async fn CatalogAgent::update_place(Self, String, PlacePatch, @common.Principal) -> Result[Place, ApiError]
+pub impl @agents.Snapshottable for CatalogAgent
+
+pub(all) struct CatalogAgentClient {
+  client : @rpc.AgentClient
+}
+pub async fn CatalogAgentClient::apply_enrichment(Self, String, ApplyEnrichmentRequest, scope_card? : @permissions.ScopeCard) -> Result[Place, ApiError]
+pub async fn CatalogAgentClient::auth_me(Self, scope_card? : @permissions.ScopeCard) -> Result[SessionInfo, ApiError]
+pub async fn CatalogAgentClient::ban_user(Self, BanUserRequest, scope_card? : @permissions.ScopeCard) -> Result[UserListEntry, ApiError]
+pub async fn CatalogAgentClient::configure_sync_schedule(Self, SyncScheduleRequest, scope_card? : @permissions.ScopeCard) -> Result[SyncStatus, ApiError]
+pub async fn CatalogAgentClient::create_place(Self, CreatePlaceInput, scope_card? : @permissions.ScopeCard) -> Result[Place, ApiError]
+pub async fn CatalogAgentClient::delete_place(Self, String, scope_card? : @permissions.ScopeCard) -> Result[TombstoneEntry, ApiError]
+pub async fn CatalogAgentClient::discard_enrichment(Self, String, scope_card? : @permissions.ScopeCard) -> Result[Unit, ApiError]
+pub fn CatalogAgentClient::drop(Self) -> Unit
+pub async fn CatalogAgentClient::enrich_place(Self, String, scope_card? : @permissions.ScopeCard) -> Result[EnrichmentProposal, ApiError]
+pub async fn CatalogAgentClient::export_backup(Self, scope_card? : @permissions.ScopeCard) -> Result[BackupSnapshot, ApiError]
+pub fn CatalogAgentClient::get() -> Self raise @common.AgentError
+pub fn CatalogAgentClient::get_agent_id(Self) -> String raise @common.AgentError
+pub async fn CatalogAgentClient::get_catalog(Self, scope_card? : @permissions.ScopeCard) -> Result[Array[Place], ApiError]
+pub async fn CatalogAgentClient::get_country_towns(Self, String, scope_card? : @permissions.ScopeCard) -> Result[Array[TownSummary], ApiError]
+pub async fn CatalogAgentClient::get_pending_enrichment(Self, String, scope_card? : @permissions.ScopeCard) -> Result[EnrichmentProposal?, ApiError]
+pub fn CatalogAgentClient::get_phantom(@schema.Uuid) -> Self raise @common.AgentError
+pub fn CatalogAgentClient::get_phantom_with_config(@schema.Uuid, CatalogConfigOverride) -> Self raise @common.AgentError
+pub async fn CatalogAgentClient::get_place(Self, String, scope_card? : @permissions.ScopeCard) -> Result[Place?, ApiError]
+pub async fn CatalogAgentClient::get_sync_status(Self, scope_card? : @permissions.ScopeCard) -> Result[SyncStatus, ApiError]
+pub async fn CatalogAgentClient::get_town_pubs(Self, String, String, scope_card? : @permissions.ScopeCard) -> Result[Array[PubSummary], ApiError]
+pub fn CatalogAgentClient::get_with_config(CatalogConfigOverride) -> Self raise @common.AgentError
+pub async fn CatalogAgentClient::hydrate_backup_batch(Self, Int32, String, scope_card? : @permissions.ScopeCard) -> Result[Unit, ApiError]
+pub async fn CatalogAgentClient::import_catalog_batch(Self, Array[Place], scope_card? : @permissions.ScopeCard) -> Result[ImportReport, ApiError]
+pub async fn CatalogAgentClient::import_scheduled_untappd_places(Self, Array[Place], scope_card? : @permissions.ScopeCard) -> Result[ImportReport, ApiError]
+pub async fn CatalogAgentClient::list_countries(Self, scope_card? : @permissions.ScopeCard) -> Result[Array[CountrySummary], ApiError]
+pub async fn CatalogAgentClient::list_ignored(Self, scope_card? : @permissions.ScopeCard) -> Result[Array[Place], ApiError]
+pub async fn CatalogAgentClient::list_tombstones(Self, scope_card? : @permissions.ScopeCard) -> Result[Array[TombstoneEntry], ApiError]
+pub async fn CatalogAgentClient::list_users(Self, scope_card? : @permissions.ScopeCard) -> Result[Array[UserListEntry], ApiError]
+pub fn CatalogAgentClient::new_phantom() -> Self raise @common.AgentError
+pub fn CatalogAgentClient::new_phantom_with_config(CatalogConfigOverride) -> Self raise @common.AgentError
+pub fn CatalogAgentClient::phantom_id(Self) -> @schema.Uuid?
+pub async fn CatalogAgentClient::quick_add_commit(Self, QuickAddDraft, scope_card? : @permissions.ScopeCard) -> Result[Place, ApiError]
+pub async fn CatalogAgentClient::quick_add_create(Self, QuickAddRequest, scope_card? : @permissions.ScopeCard) -> Result[Place, ApiError]
+pub async fn CatalogAgentClient::quick_add_preview(Self, QuickAddRequest, scope_card? : @permissions.ScopeCard) -> Result[QuickAddDraft, ApiError]
+pub async fn CatalogAgentClient::rebuild_hierarchy(Self, scope_card? : @permissions.ScopeCard) -> Result[Int32, ApiError]
+pub async fn CatalogAgentClient::restore_backup(Self, RestoreBackupRequest, scope_card? : @permissions.ScopeCard) -> Result[RestoreReport, ApiError]
+pub async fn CatalogAgentClient::restore_place(Self, String, scope_card? : @permissions.ScopeCard) -> Result[Place, ApiError]
+pub fn CatalogAgentClient::schedule_apply_enrichment(Self, @system-clock.Instant, String, ApplyEnrichmentRequest) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::schedule_auth_me(Self, @system-clock.Instant) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::schedule_ban_user(Self, @system-clock.Instant, BanUserRequest) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::schedule_cancelable_apply_enrichment(Self, @system-clock.Instant, String, ApplyEnrichmentRequest) -> @host.CancellationToken raise @common.AgentError
+pub fn CatalogAgentClient::schedule_cancelable_auth_me(Self, @system-clock.Instant) -> @host.CancellationToken raise @common.AgentError
+pub fn CatalogAgentClient::schedule_cancelable_ban_user(Self, @system-clock.Instant, BanUserRequest) -> @host.CancellationToken raise @common.AgentError
+pub fn CatalogAgentClient::schedule_cancelable_configure_sync_schedule(Self, @system-clock.Instant, SyncScheduleRequest) -> @host.CancellationToken raise @common.AgentError
+pub fn CatalogAgentClient::schedule_cancelable_create_place(Self, @system-clock.Instant, CreatePlaceInput) -> @host.CancellationToken raise @common.AgentError
+pub fn CatalogAgentClient::schedule_cancelable_delete_place(Self, @system-clock.Instant, String) -> @host.CancellationToken raise @common.AgentError
+pub fn CatalogAgentClient::schedule_cancelable_discard_enrichment(Self, @system-clock.Instant, String) -> @host.CancellationToken raise @common.AgentError
+pub fn CatalogAgentClient::schedule_cancelable_enrich_place(Self, @system-clock.Instant, String) -> @host.CancellationToken raise @common.AgentError
+pub fn CatalogAgentClient::schedule_cancelable_export_backup(Self, @system-clock.Instant) -> @host.CancellationToken raise @common.AgentError
+pub fn CatalogAgentClient::schedule_cancelable_get_catalog(Self, @system-clock.Instant) -> @host.CancellationToken raise @common.AgentError
+pub fn CatalogAgentClient::schedule_cancelable_get_country_towns(Self, @system-clock.Instant, String) -> @host.CancellationToken raise @common.AgentError
+pub fn CatalogAgentClient::schedule_cancelable_get_pending_enrichment(Self, @system-clock.Instant, String) -> @host.CancellationToken raise @common.AgentError
+pub fn CatalogAgentClient::schedule_cancelable_get_place(Self, @system-clock.Instant, String) -> @host.CancellationToken raise @common.AgentError
+pub fn CatalogAgentClient::schedule_cancelable_get_sync_status(Self, @system-clock.Instant) -> @host.CancellationToken raise @common.AgentError
+pub fn CatalogAgentClient::schedule_cancelable_get_town_pubs(Self, @system-clock.Instant, String, String) -> @host.CancellationToken raise @common.AgentError
+pub fn CatalogAgentClient::schedule_cancelable_hydrate_backup_batch(Self, @system-clock.Instant, Int32, String) -> @host.CancellationToken raise @common.AgentError
+pub fn CatalogAgentClient::schedule_cancelable_import_catalog_batch(Self, @system-clock.Instant, Array[Place]) -> @host.CancellationToken raise @common.AgentError
+pub fn CatalogAgentClient::schedule_cancelable_import_scheduled_untappd_places(Self, @system-clock.Instant, Array[Place]) -> @host.CancellationToken raise @common.AgentError
+pub fn CatalogAgentClient::schedule_cancelable_list_countries(Self, @system-clock.Instant) -> @host.CancellationToken raise @common.AgentError
+pub fn CatalogAgentClient::schedule_cancelable_list_ignored(Self, @system-clock.Instant) -> @host.CancellationToken raise @common.AgentError
+pub fn CatalogAgentClient::schedule_cancelable_list_tombstones(Self, @system-clock.Instant) -> @host.CancellationToken raise @common.AgentError
+pub fn CatalogAgentClient::schedule_cancelable_list_users(Self, @system-clock.Instant) -> @host.CancellationToken raise @common.AgentError
+pub fn CatalogAgentClient::schedule_cancelable_quick_add_commit(Self, @system-clock.Instant, QuickAddDraft) -> @host.CancellationToken raise @common.AgentError
+pub fn CatalogAgentClient::schedule_cancelable_quick_add_create(Self, @system-clock.Instant, QuickAddRequest) -> @host.CancellationToken raise @common.AgentError
+pub fn CatalogAgentClient::schedule_cancelable_quick_add_preview(Self, @system-clock.Instant, QuickAddRequest) -> @host.CancellationToken raise @common.AgentError
+pub fn CatalogAgentClient::schedule_cancelable_rebuild_hierarchy(Self, @system-clock.Instant) -> @host.CancellationToken raise @common.AgentError
+pub fn CatalogAgentClient::schedule_cancelable_restore_backup(Self, @system-clock.Instant, RestoreBackupRequest) -> @host.CancellationToken raise @common.AgentError
+pub fn CatalogAgentClient::schedule_cancelable_restore_place(Self, @system-clock.Instant, String) -> @host.CancellationToken raise @common.AgentError
+pub fn CatalogAgentClient::schedule_cancelable_search_places(Self, @system-clock.Instant, String?, String?, String?) -> @host.CancellationToken raise @common.AgentError
+pub fn CatalogAgentClient::schedule_cancelable_sync_untappd_csv(Self, @system-clock.Instant, UntappdCsvRequest) -> @host.CancellationToken raise @common.AgentError
+pub fn CatalogAgentClient::schedule_cancelable_sync_untappd_rss(Self, @system-clock.Instant, UntappdRssRequest) -> @host.CancellationToken raise @common.AgentError
+pub fn CatalogAgentClient::schedule_cancelable_unban_user(Self, @system-clock.Instant, UnbanUserRequest) -> @host.CancellationToken raise @common.AgentError
+pub fn CatalogAgentClient::schedule_cancelable_update_place(Self, @system-clock.Instant, String, PlacePatch) -> @host.CancellationToken raise @common.AgentError
+pub fn CatalogAgentClient::schedule_configure_sync_schedule(Self, @system-clock.Instant, SyncScheduleRequest) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::schedule_create_place(Self, @system-clock.Instant, CreatePlaceInput) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::schedule_delete_place(Self, @system-clock.Instant, String) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::schedule_discard_enrichment(Self, @system-clock.Instant, String) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::schedule_enrich_place(Self, @system-clock.Instant, String) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::schedule_export_backup(Self, @system-clock.Instant) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::schedule_get_catalog(Self, @system-clock.Instant) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::schedule_get_country_towns(Self, @system-clock.Instant, String) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::schedule_get_pending_enrichment(Self, @system-clock.Instant, String) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::schedule_get_place(Self, @system-clock.Instant, String) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::schedule_get_sync_status(Self, @system-clock.Instant) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::schedule_get_town_pubs(Self, @system-clock.Instant, String, String) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::schedule_hydrate_backup_batch(Self, @system-clock.Instant, Int32, String) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::schedule_import_catalog_batch(Self, @system-clock.Instant, Array[Place]) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::schedule_import_scheduled_untappd_places(Self, @system-clock.Instant, Array[Place]) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::schedule_list_countries(Self, @system-clock.Instant) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::schedule_list_ignored(Self, @system-clock.Instant) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::schedule_list_tombstones(Self, @system-clock.Instant) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::schedule_list_users(Self, @system-clock.Instant) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::schedule_quick_add_commit(Self, @system-clock.Instant, QuickAddDraft) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::schedule_quick_add_create(Self, @system-clock.Instant, QuickAddRequest) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::schedule_quick_add_preview(Self, @system-clock.Instant, QuickAddRequest) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::schedule_rebuild_hierarchy(Self, @system-clock.Instant) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::schedule_restore_backup(Self, @system-clock.Instant, RestoreBackupRequest) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::schedule_restore_place(Self, @system-clock.Instant, String) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::schedule_search_places(Self, @system-clock.Instant, String?, String?, String?) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::schedule_sync_untappd_csv(Self, @system-clock.Instant, UntappdCsvRequest) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::schedule_sync_untappd_rss(Self, @system-clock.Instant, UntappdRssRequest) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::schedule_unban_user(Self, @system-clock.Instant, UnbanUserRequest) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::schedule_update_place(Self, @system-clock.Instant, String, PlacePatch) -> Unit raise @common.AgentError
+pub async fn[T] CatalogAgentClient::scoped(async (Self) -> T) -> T
+pub async fn[T] CatalogAgentClient::scoped_get_phantom(@schema.Uuid, async (Self) -> T) -> T
+pub async fn[T] CatalogAgentClient::scoped_get_phantom_with_config(@schema.Uuid, CatalogConfigOverride, async (Self) -> T) -> T
+pub async fn[T] CatalogAgentClient::scoped_new_phantom(async (Self) -> T) -> T
+pub async fn[T] CatalogAgentClient::scoped_new_phantom_with_config(CatalogConfigOverride, async (Self) -> T) -> T
+pub async fn[T] CatalogAgentClient::scoped_with_config(CatalogConfigOverride, async (Self) -> T) -> T
+pub async fn CatalogAgentClient::search_places(Self, String?, String?, String?, scope_card? : @permissions.ScopeCard) -> Result[Array[Place], ApiError]
+pub fn CatalogAgentClient::set_default_scope_card(Self, @permissions.ScopeCard?) -> Unit
+pub async fn CatalogAgentClient::sync_untappd_csv(Self, UntappdCsvRequest, scope_card? : @permissions.ScopeCard) -> Result[ImportReport, ApiError]
+pub async fn CatalogAgentClient::sync_untappd_rss(Self, UntappdRssRequest, scope_card? : @permissions.ScopeCard) -> Result[ImportReport, ApiError]
+pub fn CatalogAgentClient::trigger_apply_enrichment(Self, String, ApplyEnrichmentRequest) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::trigger_auth_me(Self) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::trigger_ban_user(Self, BanUserRequest) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::trigger_configure_sync_schedule(Self, SyncScheduleRequest) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::trigger_create_place(Self, CreatePlaceInput) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::trigger_delete_place(Self, String) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::trigger_discard_enrichment(Self, String) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::trigger_enrich_place(Self, String) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::trigger_export_backup(Self) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::trigger_get_catalog(Self) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::trigger_get_country_towns(Self, String) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::trigger_get_pending_enrichment(Self, String) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::trigger_get_place(Self, String) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::trigger_get_sync_status(Self) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::trigger_get_town_pubs(Self, String, String) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::trigger_hydrate_backup_batch(Self, Int32, String) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::trigger_import_catalog_batch(Self, Array[Place]) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::trigger_import_scheduled_untappd_places(Self, Array[Place]) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::trigger_list_countries(Self) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::trigger_list_ignored(Self) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::trigger_list_tombstones(Self) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::trigger_list_users(Self) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::trigger_quick_add_commit(Self, QuickAddDraft) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::trigger_quick_add_create(Self, QuickAddRequest) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::trigger_quick_add_preview(Self, QuickAddRequest) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::trigger_rebuild_hierarchy(Self) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::trigger_restore_backup(Self, RestoreBackupRequest) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::trigger_restore_place(Self, String) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::trigger_search_places(Self, String?, String?, String?) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::trigger_sync_untappd_csv(Self, UntappdCsvRequest) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::trigger_sync_untappd_rss(Self, UntappdRssRequest) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::trigger_unban_user(Self, UnbanUserRequest) -> Unit raise @common.AgentError
+pub fn CatalogAgentClient::trigger_update_place(Self, String, PlacePatch) -> Unit raise @common.AgentError
+pub async fn CatalogAgentClient::unban_user(Self, UnbanUserRequest, scope_card? : @permissions.ScopeCard) -> Result[UserListEntry, ApiError]
+pub async fn CatalogAgentClient::update_place(Self, String, PlacePatch, scope_card? : @permissions.ScopeCard) -> Result[Place, ApiError]
+
+pub(all) struct CatalogConfig {
+  allowed_editor_emails : Array[String]
+}
+
+pub(all) struct CatalogConfigOverride {
+  allowed_editor_emails : Array[String]?
+}
+pub fn CatalogConfigOverride::empty() -> Self
+pub impl @rpc.AgentConfigOverrides for CatalogConfigOverride
+
+#derive(@json.FromJson, @json.ToJson)
+pub struct CountryAgent {
+  // private fields
+}
+pub fn CountryAgent::get_summary(Self) -> CountrySummary
+pub fn CountryAgent::list_towns(Self) -> Array[TownSummary]
+pub fn CountryAgent::replace_all_towns(Self, String, Array[TownSummary], @common.Principal) -> Result[CountrySummary, ApiError]
+pub fn CountryAgent::upsert_town(Self, String, TownSummary, @common.Principal) -> Result[CountrySummary, ApiError]
+
+pub(all) struct CountryAgentClient {
+  client : @rpc.AgentClient
+}
+pub fn CountryAgentClient::drop(Self) -> Unit
+pub fn CountryAgentClient::get(String) -> Self raise @common.AgentError
+pub fn CountryAgentClient::get_agent_id(Self) -> String raise @common.AgentError
+pub fn CountryAgentClient::get_phantom(String, @schema.Uuid) -> Self raise @common.AgentError
+pub async fn CountryAgentClient::get_summary(Self, scope_card? : @permissions.ScopeCard) -> CountrySummary
+pub async fn CountryAgentClient::list_towns(Self, scope_card? : @permissions.ScopeCard) -> Array[TownSummary]
+pub fn CountryAgentClient::new_phantom(String) -> Self raise @common.AgentError
+pub fn CountryAgentClient::phantom_id(Self) -> @schema.Uuid?
+pub async fn CountryAgentClient::replace_all_towns(Self, String, Array[TownSummary], scope_card? : @permissions.ScopeCard) -> Result[CountrySummary, ApiError]
+pub fn CountryAgentClient::schedule_cancelable_get_summary(Self, @system-clock.Instant) -> @host.CancellationToken raise @common.AgentError
+pub fn CountryAgentClient::schedule_cancelable_list_towns(Self, @system-clock.Instant) -> @host.CancellationToken raise @common.AgentError
+pub fn CountryAgentClient::schedule_cancelable_replace_all_towns(Self, @system-clock.Instant, String, Array[TownSummary]) -> @host.CancellationToken raise @common.AgentError
+pub fn CountryAgentClient::schedule_cancelable_upsert_town(Self, @system-clock.Instant, String, TownSummary) -> @host.CancellationToken raise @common.AgentError
+pub fn CountryAgentClient::schedule_get_summary(Self, @system-clock.Instant) -> Unit raise @common.AgentError
+pub fn CountryAgentClient::schedule_list_towns(Self, @system-clock.Instant) -> Unit raise @common.AgentError
+pub fn CountryAgentClient::schedule_replace_all_towns(Self, @system-clock.Instant, String, Array[TownSummary]) -> Unit raise @common.AgentError
+pub fn CountryAgentClient::schedule_upsert_town(Self, @system-clock.Instant, String, TownSummary) -> Unit raise @common.AgentError
+pub async fn[T] CountryAgentClient::scoped(String, async (Self) -> T) -> T
+pub async fn[T] CountryAgentClient::scoped_get_phantom(String, @schema.Uuid, async (Self) -> T) -> T
+pub async fn[T] CountryAgentClient::scoped_new_phantom(String, async (Self) -> T) -> T
+pub fn CountryAgentClient::set_default_scope_card(Self, @permissions.ScopeCard?) -> Unit
+pub fn CountryAgentClient::trigger_get_summary(Self) -> Unit raise @common.AgentError
+pub fn CountryAgentClient::trigger_list_towns(Self) -> Unit raise @common.AgentError
+pub fn CountryAgentClient::trigger_replace_all_towns(Self, String, Array[TownSummary]) -> Unit raise @common.AgentError
+pub fn CountryAgentClient::trigger_upsert_town(Self, String, TownSummary) -> Unit raise @common.AgentError
+pub async fn CountryAgentClient::upsert_town(Self, String, TownSummary, scope_card? : @permissions.ScopeCard) -> Result[CountrySummary, ApiError]
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct CountrySummary {
+  country_key : String
+  name : String
+  pub_count : Int32
+  town_count : Int32
+}
+pub impl @schema.FromSchema for CountrySummary
+pub impl @schema.FromWire for CountrySummary
+pub impl @schema.IntoSchema for CountrySummary
+pub impl @schema.IntoWire for CountrySummary
+pub impl @schema.WireSchema for CountrySummary
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct CreatePlaceInput {
+  name : String
+  category : PlaceCategory
+  city : String?
+  country : String?
+  address : String?
+  location : GeoPoint?
+  website : String?
+  notes : String?
+}
+pub impl @schema.FromSchema for CreatePlaceInput
+pub impl @schema.FromWire for CreatePlaceInput
+pub impl @schema.IntoSchema for CreatePlaceInput
+pub impl @schema.IntoWire for CreatePlaceInput
+pub impl @schema.WireSchema for CreatePlaceInput
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct EditAuditEntry {
+  timestamp : String
+  actor : String
+  action : String
+  summary : String
+}
+pub impl @schema.FromSchema for EditAuditEntry
+pub impl @schema.FromWire for EditAuditEntry
+pub impl @schema.IntoSchema for EditAuditEntry
+pub impl @schema.IntoWire for EditAuditEntry
+pub impl @schema.WireSchema for EditAuditEntry
+
+pub struct EnricherAgent {
+  // private fields
+}
+pub async fn EnricherAgent::enrich_existing(Self, Place, @common.Principal) -> Result[EnrichmentProposal, ApiError]
+pub async fn EnricherAgent::quick_add_draft(Self, QuickAddRequest, @common.Principal) -> Result[QuickAddDraft, ApiError]
+
+pub(all) struct EnricherAgentClient {
+  client : @rpc.AgentClient
+}
+pub fn EnricherAgentClient::drop(Self) -> Unit
+pub async fn EnricherAgentClient::enrich_existing(Self, Place, scope_card? : @permissions.ScopeCard) -> @rpc.InvocationResult[Result[EnrichmentProposal, ApiError]]
+pub fn EnricherAgentClient::get_phantom(@schema.Uuid) -> Self raise @common.AgentError
+pub fn EnricherAgentClient::get_phantom_with_config(@schema.Uuid, EnricherConfigOverride) -> Self raise @common.AgentError
+pub fn EnricherAgentClient::new_phantom() -> Self raise @common.AgentError
+pub fn EnricherAgentClient::new_phantom_with_config(EnricherConfigOverride) -> Self raise @common.AgentError
+pub async fn EnricherAgentClient::quick_add_draft(Self, QuickAddRequest, scope_card? : @permissions.ScopeCard) -> @rpc.InvocationResult[Result[QuickAddDraft, ApiError]]
+pub fn EnricherAgentClient::schedule_cancelable_enrich_existing(Self, @system-clock.Instant, Place) -> @rpc.CancelableScheduledInvocationReceipt raise @common.AgentError
+pub fn EnricherAgentClient::schedule_cancelable_quick_add_draft(Self, @system-clock.Instant, QuickAddRequest) -> @rpc.CancelableScheduledInvocationReceipt raise @common.AgentError
+pub fn EnricherAgentClient::schedule_enrich_existing(Self, @system-clock.Instant, Place) -> @rpc.ScheduledInvocationReceipt raise @common.AgentError
+pub fn EnricherAgentClient::schedule_quick_add_draft(Self, @system-clock.Instant, QuickAddRequest) -> @rpc.ScheduledInvocationReceipt raise @common.AgentError
+pub async fn[T] EnricherAgentClient::scoped_get_phantom(@schema.Uuid, async (Self) -> T) -> T
+pub async fn[T] EnricherAgentClient::scoped_get_phantom_with_config(@schema.Uuid, EnricherConfigOverride, async (Self) -> T) -> T
+pub async fn[T] EnricherAgentClient::scoped_new_phantom(async (Self) -> T) -> T
+pub async fn[T] EnricherAgentClient::scoped_new_phantom_with_config(EnricherConfigOverride, async (Self) -> T) -> T
+pub fn EnricherAgentClient::set_default_scope_card(Self, @permissions.ScopeCard?) -> Unit
+pub fn EnricherAgentClient::trigger_enrich_existing(Self, Place) -> @rpc.InvocationMetadata raise @common.AgentError
+pub fn EnricherAgentClient::trigger_quick_add_draft(Self, QuickAddRequest) -> @rpc.InvocationMetadata raise @common.AgentError
+
+pub(all) struct EnricherConfig {
+  llm_provider : String
+  llm_model : String
+  llm_api_key : @config.Secret[String]
+  google_places_api_key : @config.Secret[String]
+}
+
+pub(all) struct EnricherConfigOverride {
+  llm_provider : String?
+  llm_model : String?
+}
+pub fn EnricherConfigOverride::empty() -> Self
+pub impl @rpc.AgentConfigOverrides for EnricherConfigOverride
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct EnrichmentProposal {
+  job_id : String
+  summary : String
+  patch : PlacePatch
+  google_place_id : String?
+  google_maps_uri : String?
+  google_primary_type : String?
+  google_types : Array[String]
+  has_changes : Bool
+  sources_consulted : Array[String]
+  warnings : Array[String]
+  generated_at : String
+}
+pub impl @schema.FromSchema for EnrichmentProposal
+pub impl @schema.FromWire for EnrichmentProposal
+pub impl @schema.IntoSchema for EnrichmentProposal
+pub impl @schema.IntoWire for EnrichmentProposal
+pub impl @schema.WireSchema for EnrichmentProposal
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ExposureMention {
+  id : String
+  name : String
+  named : Bool
+  category : PlaceCategory
+  city : String
+  country : String
+  story_slug : String
+  story_title : String
+  story_url : String
+  published : String
+  website : String?
+  excerpt : String
+}
+pub impl @schema.FromSchema for ExposureMention
+pub impl @schema.FromWire for ExposureMention
+pub impl @schema.IntoSchema for ExposureMention
+pub impl @schema.IntoWire for ExposureMention
+pub impl @schema.WireSchema for ExposureMention
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct GeoPoint {
+  lat : Double
+  lng : Double
+}
+pub impl @schema.FromSchema for GeoPoint
+pub impl @schema.FromWire for GeoPoint
+pub impl @schema.IntoSchema for GeoPoint
+pub impl @schema.IntoWire for GeoPoint
+pub impl @schema.WireSchema for GeoPoint
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum GeoPointPatch {
+  Keep
+  Set(GeoPoint)
+  Clear
+}
+pub impl @schema.FromSchema for GeoPointPatch
+pub impl @schema.FromWire for GeoPointPatch
+pub impl @schema.IntoSchema for GeoPointPatch
+pub impl @schema.IntoWire for GeoPointPatch
+pub impl @schema.WireSchema for GeoPointPatch
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct ImportReport {
+  imported : Int32
+  updated : Int32
+  merged_manually_edited : Int32
+  skipped_tombstoned : Int32
+  skipped_invalid : Int32
+}
+pub impl @schema.FromSchema for ImportReport
+pub impl @schema.FromWire for ImportReport
+pub impl @schema.IntoSchema for ImportReport
+pub impl @schema.IntoWire for ImportReport
+pub impl @schema.WireSchema for ImportReport
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Place {
+  id : String
+  status : PlaceStatus
+  name : String
+  category : PlaceCategory
+  relevance_score : Int32
+  sources : Array[PlaceSource]
+  city : String?
+  country : String?
+  address : String?
+  location : GeoPoint?
+  google_place_id : String?
+  google_maps_uri : String?
+  google_primary_type : String?
+  google_types : Array[String]
+  business_status : String?
+  website : String?
+  visit_count : Int32
+  first_seen : String?
+  last_seen : String?
+  total_duration_minutes : Double
+  untappd_checkin_count : Int32
+  untappd_unique_beers : Int32
+  untappd_avg_rating : Double?
+  untappd_beers : Array[BeerCheckin]
+  exposure_mentions : Array[ExposureMention]
+  photos : Array[String]
+  flags : Array[String]
+  notes : String?
+  manually_edited : Bool
+}
+pub impl @schema.FromSchema for Place
+pub impl @schema.FromWire for Place
+pub impl @schema.IntoSchema for Place
+pub impl @schema.IntoWire for Place
+pub impl @schema.WireSchema for Place
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum PlaceCategory {
+  CraftBeer
+  RockClub
+  PubBar
+  Other
+}
+pub fn PlaceCategory::from_wire(String) -> Self?
+pub fn PlaceCategory::to_wire(Self) -> String
+pub impl @schema.FromSchema for PlaceCategory
+pub impl @schema.FromWire for PlaceCategory
+pub impl @schema.IntoSchema for PlaceCategory
+pub impl @schema.IntoWire for PlaceCategory
+pub impl @schema.WireSchema for PlaceCategory
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct PlacePatch {
+  name : String?
+  category : PlaceCategory?
+  status : PlaceStatus?
+  city : StringPatch
+  country : StringPatch
+  address : StringPatch
+  location : GeoPointPatch
+  website : StringPatch
+  business_status : StringPatch
+  flags : Array[String]?
+  notes : StringPatch
+}
+pub impl @schema.FromSchema for PlacePatch
+pub impl @schema.FromWire for PlacePatch
+pub impl @schema.IntoSchema for PlacePatch
+pub impl @schema.IntoWire for PlacePatch
+pub impl @schema.WireSchema for PlacePatch
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum PlaceSource {
+  Timeline
+  Untappd
+  Exposure
+  Manual
+  Agent
+}
+pub impl @schema.FromSchema for PlaceSource
+pub impl @schema.FromWire for PlaceSource
+pub impl @schema.IntoSchema for PlaceSource
+pub impl @schema.IntoWire for PlaceSource
+pub impl @schema.WireSchema for PlaceSource
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum PlaceStatus {
+  Inbox
+  Included
+  Ignored
+  Deleted
+}
+pub impl @schema.FromSchema for PlaceStatus
+pub impl @schema.FromWire for PlaceStatus
+pub impl @schema.IntoSchema for PlaceStatus
+pub impl @schema.IntoWire for PlaceStatus
+pub impl @schema.WireSchema for PlaceStatus
+
+#derive(@json.FromJson, @json.ToJson)
+pub struct PubAgent {
+  // private fields
+}
+pub fn PubAgent::apply_patch(Self, PlacePatch, String, @common.Principal) -> Result[Place, ApiError]
+pub fn PubAgent::apply_pending_enrichment(Self, Array[String]?, String, @common.Principal) -> Result[Place, ApiError]
+pub fn PubAgent::create_manual(Self, Place, String, @common.Principal) -> Result[Place, ApiError]
+pub fn PubAgent::discard_pending_enrichment(Self, String, @common.Principal) -> Result[Unit, ApiError]
+pub fn PubAgent::get_deleted_place(Self, @common.Principal) -> Result[Place?, ApiError]
+pub fn PubAgent::get_edit_history(Self, @common.Principal) -> Result[Array[EditAuditEntry], ApiError]
+pub fn PubAgent::get_pending_enrichment(Self, @common.Principal) -> Result[EnrichmentProposal?, ApiError]
+pub fn PubAgent::get_place(Self) -> Place?
+pub fn PubAgent::get_tombstone(Self, @common.Principal) -> Result[TombstoneEntry?, ApiError]
+pub fn PubAgent::restore(Self, String, @common.Principal) -> Result[Place, ApiError]
+pub fn PubAgent::restore_from_backup(Self, Place?, TombstoneEntry?, String, @common.Principal) -> Result[Unit, ApiError]
+pub fn PubAgent::set_pending_enrichment(Self, EnrichmentProposal, String, @common.Principal) -> Result[EnrichmentProposal, ApiError]
+pub fn PubAgent::soft_delete(Self, String, @common.Principal) -> Result[TombstoneEntry, ApiError]
+pub fn PubAgent::upsert_from_import(Self, Place, String, @common.Principal) -> Result[Place, ApiError]
+
+pub(all) struct PubAgentClient {
+  client : @rpc.AgentClient
+}
+pub async fn PubAgentClient::apply_patch(Self, PlacePatch, String, scope_card? : @permissions.ScopeCard) -> Result[Place, ApiError]
+pub async fn PubAgentClient::apply_pending_enrichment(Self, Array[String]?, String, scope_card? : @permissions.ScopeCard) -> Result[Place, ApiError]
+pub async fn PubAgentClient::create_manual(Self, Place, String, scope_card? : @permissions.ScopeCard) -> Result[Place, ApiError]
+pub async fn PubAgentClient::discard_pending_enrichment(Self, String, scope_card? : @permissions.ScopeCard) -> Result[Unit, ApiError]
+pub fn PubAgentClient::drop(Self) -> Unit
+pub fn PubAgentClient::get(String) -> Self raise @common.AgentError
+pub fn PubAgentClient::get_agent_id(Self) -> String raise @common.AgentError
+pub async fn PubAgentClient::get_deleted_place(Self, scope_card? : @permissions.ScopeCard) -> Result[Place?, ApiError]
+pub async fn PubAgentClient::get_edit_history(Self, scope_card? : @permissions.ScopeCard) -> Result[Array[EditAuditEntry], ApiError]
+pub async fn PubAgentClient::get_pending_enrichment(Self, scope_card? : @permissions.ScopeCard) -> Result[EnrichmentProposal?, ApiError]
+pub fn PubAgentClient::get_phantom(String, @schema.Uuid) -> Self raise @common.AgentError
+pub async fn PubAgentClient::get_place(Self, scope_card? : @permissions.ScopeCard) -> Place?
+pub async fn PubAgentClient::get_tombstone(Self, scope_card? : @permissions.ScopeCard) -> Result[TombstoneEntry?, ApiError]
+pub fn PubAgentClient::new_phantom(String) -> Self raise @common.AgentError
+pub fn PubAgentClient::phantom_id(Self) -> @schema.Uuid?
+pub async fn PubAgentClient::restore(Self, String, scope_card? : @permissions.ScopeCard) -> Result[Place, ApiError]
+pub async fn PubAgentClient::restore_from_backup(Self, Place?, TombstoneEntry?, String, scope_card? : @permissions.ScopeCard) -> Result[Unit, ApiError]
+pub fn PubAgentClient::schedule_apply_patch(Self, @system-clock.Instant, PlacePatch, String) -> Unit raise @common.AgentError
+pub fn PubAgentClient::schedule_apply_pending_enrichment(Self, @system-clock.Instant, Array[String]?, String) -> Unit raise @common.AgentError
+pub fn PubAgentClient::schedule_cancelable_apply_patch(Self, @system-clock.Instant, PlacePatch, String) -> @host.CancellationToken raise @common.AgentError
+pub fn PubAgentClient::schedule_cancelable_apply_pending_enrichment(Self, @system-clock.Instant, Array[String]?, String) -> @host.CancellationToken raise @common.AgentError
+pub fn PubAgentClient::schedule_cancelable_create_manual(Self, @system-clock.Instant, Place, String) -> @host.CancellationToken raise @common.AgentError
+pub fn PubAgentClient::schedule_cancelable_discard_pending_enrichment(Self, @system-clock.Instant, String) -> @host.CancellationToken raise @common.AgentError
+pub fn PubAgentClient::schedule_cancelable_get_deleted_place(Self, @system-clock.Instant) -> @host.CancellationToken raise @common.AgentError
+pub fn PubAgentClient::schedule_cancelable_get_edit_history(Self, @system-clock.Instant) -> @host.CancellationToken raise @common.AgentError
+pub fn PubAgentClient::schedule_cancelable_get_pending_enrichment(Self, @system-clock.Instant) -> @host.CancellationToken raise @common.AgentError
+pub fn PubAgentClient::schedule_cancelable_get_place(Self, @system-clock.Instant) -> @host.CancellationToken raise @common.AgentError
+pub fn PubAgentClient::schedule_cancelable_get_tombstone(Self, @system-clock.Instant) -> @host.CancellationToken raise @common.AgentError
+pub fn PubAgentClient::schedule_cancelable_restore(Self, @system-clock.Instant, String) -> @host.CancellationToken raise @common.AgentError
+pub fn PubAgentClient::schedule_cancelable_restore_from_backup(Self, @system-clock.Instant, Place?, TombstoneEntry?, String) -> @host.CancellationToken raise @common.AgentError
+pub fn PubAgentClient::schedule_cancelable_set_pending_enrichment(Self, @system-clock.Instant, EnrichmentProposal, String) -> @host.CancellationToken raise @common.AgentError
+pub fn PubAgentClient::schedule_cancelable_soft_delete(Self, @system-clock.Instant, String) -> @host.CancellationToken raise @common.AgentError
+pub fn PubAgentClient::schedule_cancelable_upsert_from_import(Self, @system-clock.Instant, Place, String) -> @host.CancellationToken raise @common.AgentError
+pub fn PubAgentClient::schedule_create_manual(Self, @system-clock.Instant, Place, String) -> Unit raise @common.AgentError
+pub fn PubAgentClient::schedule_discard_pending_enrichment(Self, @system-clock.Instant, String) -> Unit raise @common.AgentError
+pub fn PubAgentClient::schedule_get_deleted_place(Self, @system-clock.Instant) -> Unit raise @common.AgentError
+pub fn PubAgentClient::schedule_get_edit_history(Self, @system-clock.Instant) -> Unit raise @common.AgentError
+pub fn PubAgentClient::schedule_get_pending_enrichment(Self, @system-clock.Instant) -> Unit raise @common.AgentError
+pub fn PubAgentClient::schedule_get_place(Self, @system-clock.Instant) -> Unit raise @common.AgentError
+pub fn PubAgentClient::schedule_get_tombstone(Self, @system-clock.Instant) -> Unit raise @common.AgentError
+pub fn PubAgentClient::schedule_restore(Self, @system-clock.Instant, String) -> Unit raise @common.AgentError
+pub fn PubAgentClient::schedule_restore_from_backup(Self, @system-clock.Instant, Place?, TombstoneEntry?, String) -> Unit raise @common.AgentError
+pub fn PubAgentClient::schedule_set_pending_enrichment(Self, @system-clock.Instant, EnrichmentProposal, String) -> Unit raise @common.AgentError
+pub fn PubAgentClient::schedule_soft_delete(Self, @system-clock.Instant, String) -> Unit raise @common.AgentError
+pub fn PubAgentClient::schedule_upsert_from_import(Self, @system-clock.Instant, Place, String) -> Unit raise @common.AgentError
+pub async fn[T] PubAgentClient::scoped(String, async (Self) -> T) -> T
+pub async fn[T] PubAgentClient::scoped_get_phantom(String, @schema.Uuid, async (Self) -> T) -> T
+pub async fn[T] PubAgentClient::scoped_new_phantom(String, async (Self) -> T) -> T
+pub fn PubAgentClient::set_default_scope_card(Self, @permissions.ScopeCard?) -> Unit
+pub async fn PubAgentClient::set_pending_enrichment(Self, EnrichmentProposal, String, scope_card? : @permissions.ScopeCard) -> Result[EnrichmentProposal, ApiError]
+pub async fn PubAgentClient::soft_delete(Self, String, scope_card? : @permissions.ScopeCard) -> Result[TombstoneEntry, ApiError]
+pub fn PubAgentClient::trigger_apply_patch(Self, PlacePatch, String) -> Unit raise @common.AgentError
+pub fn PubAgentClient::trigger_apply_pending_enrichment(Self, Array[String]?, String) -> Unit raise @common.AgentError
+pub fn PubAgentClient::trigger_create_manual(Self, Place, String) -> Unit raise @common.AgentError
+pub fn PubAgentClient::trigger_discard_pending_enrichment(Self, String) -> Unit raise @common.AgentError
+pub fn PubAgentClient::trigger_get_deleted_place(Self) -> Unit raise @common.AgentError
+pub fn PubAgentClient::trigger_get_edit_history(Self) -> Unit raise @common.AgentError
+pub fn PubAgentClient::trigger_get_pending_enrichment(Self) -> Unit raise @common.AgentError
+pub fn PubAgentClient::trigger_get_place(Self) -> Unit raise @common.AgentError
+pub fn PubAgentClient::trigger_get_tombstone(Self) -> Unit raise @common.AgentError
+pub fn PubAgentClient::trigger_restore(Self, String) -> Unit raise @common.AgentError
+pub fn PubAgentClient::trigger_restore_from_backup(Self, Place?, TombstoneEntry?, String) -> Unit raise @common.AgentError
+pub fn PubAgentClient::trigger_set_pending_enrichment(Self, EnrichmentProposal, String) -> Unit raise @common.AgentError
+pub fn PubAgentClient::trigger_soft_delete(Self, String) -> Unit raise @common.AgentError
+pub fn PubAgentClient::trigger_upsert_from_import(Self, Place, String) -> Unit raise @common.AgentError
+pub async fn PubAgentClient::upsert_from_import(Self, Place, String, scope_card? : @permissions.ScopeCard) -> Result[Place, ApiError]
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct PubSummary {
+  id : String
+  name : String
+  category : PlaceCategory
+  status : PlaceStatus
+  relevance_score : Int32
+  untappd_checkin_count : Int32
+  visit_count : Int32
+  has_blog : Bool
+  is_closed : Bool
+}
+pub impl @schema.FromSchema for PubSummary
+pub impl @schema.FromWire for PubSummary
+pub impl @schema.IntoSchema for PubSummary
+pub impl @schema.IntoWire for PubSummary
+pub impl @schema.WireSchema for PubSummary
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct QuickAddDraft {
+  input : CreatePlaceInput
+  google_place_id : String?
+  google_maps_uri : String?
+  google_primary_type : String?
+  google_types : Array[String]
+  business_status : String?
+  summary : String
+  sources_consulted : Array[String]
+  warnings : Array[String]
+  confidence : String
+}
+pub impl @schema.FromSchema for QuickAddDraft
+pub impl @schema.FromWire for QuickAddDraft
+pub impl @schema.IntoSchema for QuickAddDraft
+pub impl @schema.IntoWire for QuickAddDraft
+pub impl @schema.WireSchema for QuickAddDraft
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct QuickAddRequest {
+  query : String
+  city_hint : String?
+  country_hint : String?
+}
+pub impl @schema.FromSchema for QuickAddRequest
+pub impl @schema.FromWire for QuickAddRequest
+pub impl @schema.IntoSchema for QuickAddRequest
+pub impl @schema.IntoWire for QuickAddRequest
+pub impl @schema.WireSchema for QuickAddRequest
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct RestoreBackupRequest {
+  backup : BackupSnapshot
+  mode : RestoreMode
+}
+pub impl @schema.FromSchema for RestoreBackupRequest
+pub impl @schema.FromWire for RestoreBackupRequest
+pub impl @schema.IntoSchema for RestoreBackupRequest
+pub impl @schema.IntoWire for RestoreBackupRequest
+pub impl @schema.WireSchema for RestoreBackupRequest
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum RestoreMode {
+  ReplaceAll
+  Merge
+}
+pub impl @schema.FromSchema for RestoreMode
+pub impl @schema.FromWire for RestoreMode
+pub impl @schema.IntoSchema for RestoreMode
+pub impl @schema.IntoWire for RestoreMode
+pub impl @schema.WireSchema for RestoreMode
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct RestoreReport {
+  places_restored : Int32
+  places_removed : Int32
+  tombstones_restored : Int32
+  sync_schedule_updated : Bool
+  background_hydration_queued : Bool
+  warnings : Array[String]
+}
+pub impl @schema.FromSchema for RestoreReport
+pub impl @schema.FromWire for RestoreReport
+pub impl @schema.IntoSchema for RestoreReport
+pub impl @schema.IntoWire for RestoreReport
+pub impl @schema.WireSchema for RestoreReport
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct SessionInfo {
+  authenticated : Bool
+  email : String?
+  name : String?
+  picture : String?
+  can_edit : Bool
+  banned : Bool
+  ban_reason : String?
+}
+pub impl @schema.FromSchema for SessionInfo
+pub impl @schema.FromWire for SessionInfo
+pub impl @schema.IntoSchema for SessionInfo
+pub impl @schema.IntoWire for SessionInfo
+pub impl @schema.WireSchema for SessionInfo
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) enum StringPatch {
+  Keep
+  Set(String)
+  Clear
+}
+pub impl @schema.FromSchema for StringPatch
+pub impl @schema.FromWire for StringPatch
+pub impl @schema.IntoSchema for StringPatch
+pub impl @schema.IntoWire for StringPatch
+pub impl @schema.WireSchema for StringPatch
+
+#derive(@json.FromJson, @json.ToJson)
+pub struct SyncAgent {
+  // private fields
+}
+pub async fn SyncAgent::configure_schedule(Self, SyncScheduleRequest, @common.Principal) -> Result[SyncStatus, ApiError]
+pub fn SyncAgent::get_rss_url(Self, @common.Principal) -> Result[String?, ApiError]
+pub fn SyncAgent::get_status(Self, @common.Principal) -> Result[SyncStatus, ApiError]
+pub fn SyncAgent::record_sync_result(Self, String, ImportReport?, Bool, @common.Principal) -> Result[SyncStatus, ApiError]
+pub async fn SyncAgent::tick(Self, Int32, @common.Principal) -> Result[Unit, ApiError]
+
+pub(all) struct SyncAgentClient {
+  client : @rpc.AgentClient
+}
+pub async fn SyncAgentClient::configure_schedule(Self, SyncScheduleRequest, scope_card? : @permissions.ScopeCard) -> Result[SyncStatus, ApiError]
+pub fn SyncAgentClient::drop(Self) -> Unit
+pub fn SyncAgentClient::get() -> Self raise @common.AgentError
+pub fn SyncAgentClient::get_agent_id(Self) -> String raise @common.AgentError
+pub fn SyncAgentClient::get_phantom(@schema.Uuid) -> Self raise @common.AgentError
+pub async fn SyncAgentClient::get_rss_url(Self, scope_card? : @permissions.ScopeCard) -> Result[String?, ApiError]
+pub async fn SyncAgentClient::get_status(Self, scope_card? : @permissions.ScopeCard) -> Result[SyncStatus, ApiError]
+pub fn SyncAgentClient::new_phantom() -> Self raise @common.AgentError
+pub fn SyncAgentClient::phantom_id(Self) -> @schema.Uuid?
+pub async fn SyncAgentClient::record_sync_result(Self, String, ImportReport?, Bool, scope_card? : @permissions.ScopeCard) -> Result[SyncStatus, ApiError]
+pub fn SyncAgentClient::schedule_cancelable_configure_schedule(Self, @system-clock.Instant, SyncScheduleRequest) -> @host.CancellationToken raise @common.AgentError
+pub fn SyncAgentClient::schedule_cancelable_get_rss_url(Self, @system-clock.Instant) -> @host.CancellationToken raise @common.AgentError
+pub fn SyncAgentClient::schedule_cancelable_get_status(Self, @system-clock.Instant) -> @host.CancellationToken raise @common.AgentError
+pub fn SyncAgentClient::schedule_cancelable_record_sync_result(Self, @system-clock.Instant, String, ImportReport?, Bool) -> @host.CancellationToken raise @common.AgentError
+pub fn SyncAgentClient::schedule_cancelable_tick(Self, @system-clock.Instant, Int32) -> @host.CancellationToken raise @common.AgentError
+pub fn SyncAgentClient::schedule_configure_schedule(Self, @system-clock.Instant, SyncScheduleRequest) -> Unit raise @common.AgentError
+pub fn SyncAgentClient::schedule_get_rss_url(Self, @system-clock.Instant) -> Unit raise @common.AgentError
+pub fn SyncAgentClient::schedule_get_status(Self, @system-clock.Instant) -> Unit raise @common.AgentError
+pub fn SyncAgentClient::schedule_record_sync_result(Self, @system-clock.Instant, String, ImportReport?, Bool) -> Unit raise @common.AgentError
+pub fn SyncAgentClient::schedule_tick(Self, @system-clock.Instant, Int32) -> Unit raise @common.AgentError
+pub async fn[T] SyncAgentClient::scoped(async (Self) -> T) -> T
+pub async fn[T] SyncAgentClient::scoped_get_phantom(@schema.Uuid, async (Self) -> T) -> T
+pub async fn[T] SyncAgentClient::scoped_new_phantom(async (Self) -> T) -> T
+pub fn SyncAgentClient::set_default_scope_card(Self, @permissions.ScopeCard?) -> Unit
+pub async fn SyncAgentClient::tick(Self, Int32, scope_card? : @permissions.ScopeCard) -> Result[Unit, ApiError]
+pub fn SyncAgentClient::trigger_configure_schedule(Self, SyncScheduleRequest) -> Unit raise @common.AgentError
+pub fn SyncAgentClient::trigger_get_rss_url(Self) -> Unit raise @common.AgentError
+pub fn SyncAgentClient::trigger_get_status(Self) -> Unit raise @common.AgentError
+pub fn SyncAgentClient::trigger_record_sync_result(Self, String, ImportReport?, Bool) -> Unit raise @common.AgentError
+pub fn SyncAgentClient::trigger_tick(Self, Int32) -> Unit raise @common.AgentError
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct SyncScheduleRequest {
+  rss_url : String?
+  enabled : Bool
+  interval_secs : Int32
+}
+pub impl @schema.FromSchema for SyncScheduleRequest
+pub impl @schema.FromWire for SyncScheduleRequest
+pub impl @schema.IntoSchema for SyncScheduleRequest
+pub impl @schema.IntoWire for SyncScheduleRequest
+pub impl @schema.WireSchema for SyncScheduleRequest
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct SyncStatus {
+  rss_configured : Bool
+  rss_url_masked : String?
+  enabled : Bool
+  interval_secs : Int32
+  generation : Int32
+  consecutive_failures : Int32
+  last_sync_at : String?
+  last_sync_status : String
+  last_report : ImportReport?
+}
+pub impl @schema.FromSchema for SyncStatus
+pub impl @schema.FromWire for SyncStatus
+pub impl @schema.IntoSchema for SyncStatus
+pub impl @schema.IntoWire for SyncStatus
+pub impl @schema.WireSchema for SyncStatus
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct TombstoneEntry {
+  pub_id : String
+  name : String
+  city : String?
+  country : String?
+  deleted_at : String
+  deleted_by : String
+  previous_status : PlaceStatus
+  identity_keys : Array[String]
+}
+pub impl @schema.FromSchema for TombstoneEntry
+pub impl @schema.FromWire for TombstoneEntry
+pub impl @schema.IntoSchema for TombstoneEntry
+pub impl @schema.IntoWire for TombstoneEntry
+pub impl @schema.WireSchema for TombstoneEntry
+
+#derive(@json.FromJson, @json.ToJson)
+pub struct TownAgent {
+  // private fields
+}
+pub fn TownAgent::get_summary(Self) -> TownSummary
+pub fn TownAgent::list_pubs(Self) -> Array[PubSummary]
+pub fn TownAgent::remove_pub(Self, String, @common.Principal) -> Result[TownSummary, ApiError]
+pub fn TownAgent::replace_all_pubs(Self, String, String, Array[PubSummary], @common.Principal) -> Result[TownSummary, ApiError]
+pub fn TownAgent::upsert_pub(Self, String, String, PubSummary, @common.Principal) -> Result[TownSummary, ApiError]
+
+pub(all) struct TownAgentClient {
+  client : @rpc.AgentClient
+}
+pub fn TownAgentClient::drop(Self) -> Unit
+pub fn TownAgentClient::get(String, String) -> Self raise @common.AgentError
+pub fn TownAgentClient::get_agent_id(Self) -> String raise @common.AgentError
+pub fn TownAgentClient::get_phantom(String, String, @schema.Uuid) -> Self raise @common.AgentError
+pub async fn TownAgentClient::get_summary(Self, scope_card? : @permissions.ScopeCard) -> TownSummary
+pub async fn TownAgentClient::list_pubs(Self, scope_card? : @permissions.ScopeCard) -> Array[PubSummary]
+pub fn TownAgentClient::new_phantom(String, String) -> Self raise @common.AgentError
+pub fn TownAgentClient::phantom_id(Self) -> @schema.Uuid?
+pub async fn TownAgentClient::remove_pub(Self, String, scope_card? : @permissions.ScopeCard) -> Result[TownSummary, ApiError]
+pub async fn TownAgentClient::replace_all_pubs(Self, String, String, Array[PubSummary], scope_card? : @permissions.ScopeCard) -> Result[TownSummary, ApiError]
+pub fn TownAgentClient::schedule_cancelable_get_summary(Self, @system-clock.Instant) -> @host.CancellationToken raise @common.AgentError
+pub fn TownAgentClient::schedule_cancelable_list_pubs(Self, @system-clock.Instant) -> @host.CancellationToken raise @common.AgentError
+pub fn TownAgentClient::schedule_cancelable_remove_pub(Self, @system-clock.Instant, String) -> @host.CancellationToken raise @common.AgentError
+pub fn TownAgentClient::schedule_cancelable_replace_all_pubs(Self, @system-clock.Instant, String, String, Array[PubSummary]) -> @host.CancellationToken raise @common.AgentError
+pub fn TownAgentClient::schedule_cancelable_upsert_pub(Self, @system-clock.Instant, String, String, PubSummary) -> @host.CancellationToken raise @common.AgentError
+pub fn TownAgentClient::schedule_get_summary(Self, @system-clock.Instant) -> Unit raise @common.AgentError
+pub fn TownAgentClient::schedule_list_pubs(Self, @system-clock.Instant) -> Unit raise @common.AgentError
+pub fn TownAgentClient::schedule_remove_pub(Self, @system-clock.Instant, String) -> Unit raise @common.AgentError
+pub fn TownAgentClient::schedule_replace_all_pubs(Self, @system-clock.Instant, String, String, Array[PubSummary]) -> Unit raise @common.AgentError
+pub fn TownAgentClient::schedule_upsert_pub(Self, @system-clock.Instant, String, String, PubSummary) -> Unit raise @common.AgentError
+pub async fn[T] TownAgentClient::scoped(String, String, async (Self) -> T) -> T
+pub async fn[T] TownAgentClient::scoped_get_phantom(String, String, @schema.Uuid, async (Self) -> T) -> T
+pub async fn[T] TownAgentClient::scoped_new_phantom(String, String, async (Self) -> T) -> T
+pub fn TownAgentClient::set_default_scope_card(Self, @permissions.ScopeCard?) -> Unit
+pub fn TownAgentClient::trigger_get_summary(Self) -> Unit raise @common.AgentError
+pub fn TownAgentClient::trigger_list_pubs(Self) -> Unit raise @common.AgentError
+pub fn TownAgentClient::trigger_remove_pub(Self, String) -> Unit raise @common.AgentError
+pub fn TownAgentClient::trigger_replace_all_pubs(Self, String, String, Array[PubSummary]) -> Unit raise @common.AgentError
+pub fn TownAgentClient::trigger_upsert_pub(Self, String, String, PubSummary) -> Unit raise @common.AgentError
+pub async fn TownAgentClient::upsert_pub(Self, String, String, PubSummary, scope_card? : @permissions.ScopeCard) -> Result[TownSummary, ApiError]
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct TownSummary {
+  town_key : String
+  name : String
+  pub_count : Int32
+  craft_beer_count : Int32
+  rock_club_count : Int32
+  pub_bar_count : Int32
+}
+pub impl @schema.FromSchema for TownSummary
+pub impl @schema.FromWire for TownSummary
+pub impl @schema.IntoSchema for TownSummary
+pub impl @schema.IntoWire for TownSummary
+pub impl @schema.WireSchema for TownSummary
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct UnbanUserRequest {
+  email : String
+}
+pub impl @schema.FromSchema for UnbanUserRequest
+pub impl @schema.FromWire for UnbanUserRequest
+pub impl @schema.IntoSchema for UnbanUserRequest
+pub impl @schema.IntoWire for UnbanUserRequest
+pub impl @schema.WireSchema for UnbanUserRequest
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct UntappdCsvRequest {
+  csv_text : String
+}
+pub impl @schema.FromSchema for UntappdCsvRequest
+pub impl @schema.FromWire for UntappdCsvRequest
+pub impl @schema.IntoSchema for UntappdCsvRequest
+pub impl @schema.IntoWire for UntappdCsvRequest
+pub impl @schema.WireSchema for UntappdCsvRequest
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct UntappdRssRequest {
+  rss_url : String?
+}
+pub impl @schema.FromSchema for UntappdRssRequest
+pub impl @schema.FromWire for UntappdRssRequest
+pub impl @schema.IntoSchema for UntappdRssRequest
+pub impl @schema.IntoWire for UntappdRssRequest
+pub impl @schema.WireSchema for UntappdRssRequest
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct UserAccessCheck {
+  allowed : Bool
+  banned : Bool
+  ban_reason : String?
+  record : UserRecord
+}
+pub impl @schema.FromSchema for UserAccessCheck
+pub impl @schema.FromWire for UserAccessCheck
+pub impl @schema.IntoSchema for UserAccessCheck
+pub impl @schema.IntoWire for UserAccessCheck
+pub impl @schema.WireSchema for UserAccessCheck
+
+#derive(@json.FromJson, @json.ToJson)
+pub struct UserDirectoryAgent {
+  // private fields
+}
+pub fn UserDirectoryAgent::ban_user(Self, String, String?, String, @common.Principal) -> Result[UserRecord, ApiError]
+pub fn UserDirectoryAgent::list_users(Self, @common.Principal) -> Result[Array[UserRecord], ApiError]
+pub fn UserDirectoryAgent::record_and_check_user(Self, String, String?, String?, Bool, Bool, @common.Principal) -> Result[UserAccessCheck, ApiError]
+pub fn UserDirectoryAgent::unban_user(Self, String, @common.Principal) -> Result[UserRecord, ApiError]
+
+pub(all) struct UserDirectoryAgentClient {
+  client : @rpc.AgentClient
+}
+pub async fn UserDirectoryAgentClient::ban_user(Self, String, String?, String, scope_card? : @permissions.ScopeCard) -> Result[UserRecord, ApiError]
+pub fn UserDirectoryAgentClient::drop(Self) -> Unit
+pub fn UserDirectoryAgentClient::get() -> Self raise @common.AgentError
+pub fn UserDirectoryAgentClient::get_agent_id(Self) -> String raise @common.AgentError
+pub fn UserDirectoryAgentClient::get_phantom(@schema.Uuid) -> Self raise @common.AgentError
+pub async fn UserDirectoryAgentClient::list_users(Self, scope_card? : @permissions.ScopeCard) -> Result[Array[UserRecord], ApiError]
+pub fn UserDirectoryAgentClient::new_phantom() -> Self raise @common.AgentError
+pub fn UserDirectoryAgentClient::phantom_id(Self) -> @schema.Uuid?
+pub async fn UserDirectoryAgentClient::record_and_check_user(Self, String, String?, String?, Bool, Bool, scope_card? : @permissions.ScopeCard) -> Result[UserAccessCheck, ApiError]
+pub fn UserDirectoryAgentClient::schedule_ban_user(Self, @system-clock.Instant, String, String?, String) -> Unit raise @common.AgentError
+pub fn UserDirectoryAgentClient::schedule_cancelable_ban_user(Self, @system-clock.Instant, String, String?, String) -> @host.CancellationToken raise @common.AgentError
+pub fn UserDirectoryAgentClient::schedule_cancelable_list_users(Self, @system-clock.Instant) -> @host.CancellationToken raise @common.AgentError
+pub fn UserDirectoryAgentClient::schedule_cancelable_record_and_check_user(Self, @system-clock.Instant, String, String?, String?, Bool, Bool) -> @host.CancellationToken raise @common.AgentError
+pub fn UserDirectoryAgentClient::schedule_cancelable_unban_user(Self, @system-clock.Instant, String) -> @host.CancellationToken raise @common.AgentError
+pub fn UserDirectoryAgentClient::schedule_list_users(Self, @system-clock.Instant) -> Unit raise @common.AgentError
+pub fn UserDirectoryAgentClient::schedule_record_and_check_user(Self, @system-clock.Instant, String, String?, String?, Bool, Bool) -> Unit raise @common.AgentError
+pub fn UserDirectoryAgentClient::schedule_unban_user(Self, @system-clock.Instant, String) -> Unit raise @common.AgentError
+pub async fn[T] UserDirectoryAgentClient::scoped(async (Self) -> T) -> T
+pub async fn[T] UserDirectoryAgentClient::scoped_get_phantom(@schema.Uuid, async (Self) -> T) -> T
+pub async fn[T] UserDirectoryAgentClient::scoped_new_phantom(async (Self) -> T) -> T
+pub fn UserDirectoryAgentClient::set_default_scope_card(Self, @permissions.ScopeCard?) -> Unit
+pub fn UserDirectoryAgentClient::trigger_ban_user(Self, String, String?, String) -> Unit raise @common.AgentError
+pub fn UserDirectoryAgentClient::trigger_list_users(Self) -> Unit raise @common.AgentError
+pub fn UserDirectoryAgentClient::trigger_record_and_check_user(Self, String, String?, String?, Bool, Bool) -> Unit raise @common.AgentError
+pub fn UserDirectoryAgentClient::trigger_unban_user(Self, String) -> Unit raise @common.AgentError
+pub async fn UserDirectoryAgentClient::unban_user(Self, String, scope_card? : @permissions.ScopeCard) -> Result[UserRecord, ApiError]
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct UserListEntry {
+  email : String
+  name : String?
+  picture : String?
+  first_seen_at : String
+  last_seen_at : String
+  login_count : Int32
+  is_admin : Bool
+  banned : Bool
+  banned_at : String?
+  banned_by : String?
+  ban_reason : String?
+}
+pub impl @schema.FromSchema for UserListEntry
+pub impl @schema.FromWire for UserListEntry
+pub impl @schema.IntoSchema for UserListEntry
+pub impl @schema.IntoWire for UserListEntry
+pub impl @schema.WireSchema for UserListEntry
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct UserRecord {
+  email : String
+  name : String?
+  picture : String?
+  first_seen_at : String
+  last_seen_at : String
+  login_count : Int32
+  banned : Bool
+  banned_at : String?
+  banned_by : String?
+  ban_reason : String?
+}
+pub impl @schema.FromSchema for UserRecord
+pub impl @schema.FromWire for UserRecord
+pub impl @schema.IntoSchema for UserRecord
+pub impl @schema.IntoWire for UserRecord
+pub impl @schema.WireSchema for UserRecord
+
+pub struct WebAssetsAgent {
+}
+
+// Type aliases
+
+// Traits

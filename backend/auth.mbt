@@ -146,6 +146,30 @@ pub fn require_sync_agent(
 }
 
 ///|
+/// Strict guard for `UserDirectoryAgent`: permits ONLY same-component `CatalogAgent`
+/// so `CatalogAgent`'s transient ban cache can never drift from direct external mutations.
+pub fn require_catalog_agent(
+  principal : @common.Principal,
+) -> Result[String, ApiError] {
+  match principal {
+    Agent(ap) if is_same_component_agent(ap, "CatalogAgent(") =>
+      Ok("agent:\{ap.agent_id.agent_id}")
+    Agent(ap) =>
+      Err(
+        Forbidden(
+          "Agent '\{ap.agent_id.agent_id}' is not authorized to access UserDirectoryAgent",
+        ),
+      )
+    GolemUser(_) | Oidc(_) | Anonymous =>
+      Err(
+        Forbidden(
+          "UserDirectoryAgent may only be accessed via CatalogAgent admin endpoints",
+        ),
+      )
+  }
+}
+
+///|
 /// Defense-in-depth guard for internal domain agents (`PubAgent`, `TownAgent`, `CountryAgent`).
 /// Permits only same-component orchestrators (`CatalogAgent`, `SyncAgent`) or Golem admins.
 pub fn require_internal_caller(

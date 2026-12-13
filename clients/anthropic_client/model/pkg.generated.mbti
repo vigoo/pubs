@@ -53,7 +53,7 @@ pub fn MessageParam::to_json(Self) -> @json.Json
 pub impl @json.FromJson for MessageParam
 pub impl @json.ToJson for MessageParam
 
-#derive(Compare, Eq, @debug.Debug)
+#derive(Eq, @debug.Debug)
 pub(all) struct MessageResponse {
   content : Array[ResponseContentBlock]?
   error : AnthropicError?
@@ -63,14 +63,14 @@ pub fn MessageResponse::to_json(Self) -> @json.Json
 pub impl @json.FromJson for MessageResponse
 pub impl @json.ToJson for MessageResponse
 
-#derive(Compare, Eq, @debug.Debug)
+#derive(Eq, @debug.Debug)
 pub(all) struct ResponseContentBlock {
   type_ : String?
   text : String?
   citations : Array[Citation]?
-  content : Array[WebSearchResultItem]?
+  content : @json.Json?
 }
-pub fn ResponseContentBlock::new(type_? : String, text? : String, citations? : Array[Citation], content? : Array[WebSearchResultItem]) -> Self
+pub fn ResponseContentBlock::new(type_? : String, text? : String, citations? : Array[Citation], content? : @json.Json) -> Self
 pub fn ResponseContentBlock::to_json(Self) -> @json.Json
 pub impl @json.FromJson for ResponseContentBlock
 pub impl @json.ToJson for ResponseContentBlock

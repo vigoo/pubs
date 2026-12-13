@@ -254,4 +254,6 @@ test "normalize_user_email validates and normalizes addresses" {
   assert_true(@domain.normalize_user_email("a@localhost") is Err(_))
   assert_true(@domain.normalize_user_email("a@.example.com") is Err(_))
   assert_true(@domain.normalize_user_email("a b@example.com") is Err(_))
+  assert_true(@domain.normalize_user_email("🍺@.com") is Err(_))
+  assert_eq(@domain.normalize_user_email("🍺🍺@a.b"), Ok("🍺🍺@a.b"))
 }

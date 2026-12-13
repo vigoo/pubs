@@ -999,53 +999,54 @@ fn view_users_modal(
     )
   }
   let any_busy = um.busy_email is Some(_)
+  let form_disabled = um.loading || any_busy
   // Quick-ban form (supports pre-banning an email even before first sign-in)
   body.push(
-    @html.div(class="sync-section user-ban-form", [
-      @html.h3(class="section-title", "Ban Email Address"),
-      @html.div(class="form-row-2", [
-        @html.div(class="form-group", [
-          @html.label(for_="ban-email-input", class="form-label", "Email *"),
-          @html.input(
-            id="ban-email-input",
-            input_type=Email,
-            class="form-input",
-            value=um.ban_email_input,
-            placeholder="user@example.com",
-            on_input=emit.map(v => UsersBanEmailChanged(v)),
-          ),
-        ]),
-        @html.div(class="form-group", [
-          @html.label(for_="ban-reason-input", class="form-label", "Reason (optional)"),
-          @html.input(
-            id="ban-reason-input",
-            input_type=Text,
-            class="form-input",
-            value=um.ban_reason_input,
-            placeholder="Optional note",
-            on_input=emit.map(v => UsersBanReasonChanged(v)),
-          ),
-        ]),
-      ]),
-      @html.div(class="form-footer", [
-        @html.button(
-          type_="button",
-          class="action-btn danger",
-          disabled=any_busy || um.ban_email_input.trim().is_empty(),
-          on_click=emit(
-            SubmitBanUser(
-              um.ban_email_input,
-              if um.ban_reason_input.trim().is_empty() {
-                None
-              } else {
-                Some(um.ban_reason_input)
-              },
+    @html.form(
+      class="sync-section user-ban-form",
+      on_submit=emit(SubmitBanForm),
+      [
+        @html.h3(class="section-title", "Ban Email Address"),
+        @html.div(class="form-row-2", [
+          @html.div(class="form-group", [
+            @html.label(for_="ban-email-input", class="form-label", "Email *"),
+            @html.input(
+              id="ban-email-input",
+              input_type=Email,
+              class="form-input",
+              value=um.ban_email_input,
+              placeholder="user@example.com",
+              attrs=@html.Attrs::build().disabled(form_disabled),
+              on_input=emit.map(v => UsersBanEmailChanged(v)),
             ),
+          ]),
+          @html.div(class="form-group", [
+            @html.label(
+              for_="ban-reason-input",
+              class="form-label",
+              "Reason (optional)",
+            ),
+            @html.input(
+              id="ban-reason-input",
+              input_type=Text,
+              class="form-input",
+              value=um.ban_reason_input,
+              placeholder="Optional note",
+              attrs=@html.Attrs::build().disabled(form_disabled),
+              on_input=emit.map(v => UsersBanReasonChanged(v)),
+            ),
+          ]),
+        ]),
+        @html.div(class="form-footer", [
+          @html.button(
+            type_="submit",
+            class="action-btn danger",
+            disabled=form_disabled || um.ban_email_input.trim().is_empty(),
+            "Ban Email",
           ),
-          "Ban Email",
-        ),
-      ]),
-    ]),
+        ]),
+      ],
+    ),
   )
   // Known users list
   if um.loading {
@@ -1114,7 +1115,7 @@ fn view_users_modal(
           type_="button",
           class="action-btn danger",
           disabled=any_busy,
-          on_click=emit(SubmitBanUser(u.email, None)),
+          on_click=emit(SubmitBanUser(u.email)),
           if is_busy { "Banning..." } else { "Ban" },
         )
       }

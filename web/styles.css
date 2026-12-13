@@ -1771,6 +1771,7 @@ body.detail-open .maplibregl-ctrl-bottom-right {
   align-items: center;
   justify-content: center;
   padding: 20px;
+  overflow-y: auto;
   pointer-events: auto;
   background:
     radial-gradient(circle at 20% 20%, rgba(245, 158, 11, 0.14), transparent 45%),
@@ -1780,6 +1781,7 @@ body.detail-open .maplibregl-ctrl-bottom-right {
 
 .auth-gate-card {
   width: min(420px, 100%);
+  margin: auto;
   background: var(--bg-panel-solid);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);

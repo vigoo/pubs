@@ -2,8 +2,8 @@
 /// Durable singleton agent tracking every known user who has authenticated to Pubs
 /// and maintaining the persistent email ban list.
 ///
-/// All mutating and query methods are restricted to internal same-component
-/// orchestrators (`CatalogAgent`) or Golem admins via `require_internal_caller`.
+/// All mutating and query methods are restricted exclusively to same-component
+/// `CatalogAgent` via `require_catalog_agent`.
 #derive.agent(snapshotting="every_n(10)")
 #derive(ToJson, FromJson)
 pub struct UserDirectoryAgent {
@@ -38,7 +38,7 @@ pub fn UserDirectoryAgent::record_and_check_user(
   count_login : Bool,
   principal : @common.Principal,
 ) -> Result[UserAccessCheck, ApiError] {
-  match require_internal_caller(principal) {
+  match require_catalog_agent(principal) {
     Err(e) => return Err(e)
     Ok(_) => ()
   }
@@ -110,7 +110,7 @@ pub fn UserDirectoryAgent::list_users(
   self : Self,
   principal : @common.Principal,
 ) -> Result[Array[UserRecord], ApiError] {
-  match require_internal_caller(principal) {
+  match require_catalog_agent(principal) {
     Err(e) => return Err(e)
     Ok(_) => ()
   }
@@ -134,7 +134,7 @@ pub fn UserDirectoryAgent::ban_user(
   actor : String,
   principal : @common.Principal,
 ) -> Result[UserRecord, ApiError] {
-  match require_internal_caller(principal) {
+  match require_catalog_agent(principal) {
     Err(e) => return Err(e)
     Ok(_) => ()
   }
@@ -178,7 +178,7 @@ pub fn UserDirectoryAgent::unban_user(
   email_raw : String,
   principal : @common.Principal,
 ) -> Result[UserRecord, ApiError] {
-  match require_internal_caller(principal) {
+  match require_catalog_agent(principal) {
     Err(e) => return Err(e)
     Ok(_) => ()
   }
