@@ -1,6 +1,6 @@
 [build]
 builder = "DOCKERFILE"
-dockerfilePath = "deploy/rauthy/Dockerfile"
+dockerfilePath = "Dockerfile"
 
 [deploy]
 # Embedded Hiqlite/SQLite on a Railway Persistent Volume (/app/data) requires 1 replica.

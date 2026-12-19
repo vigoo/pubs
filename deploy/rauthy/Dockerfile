@@ -18,8 +18,8 @@ ENV MALLOC_CONF="abort_conf:true,narenas:8,tcache_max:4096,dirty_decay_ms:5000,m
 WORKDIR /app
 
 COPY --from=rauthy --chown=65534:65534 /app/rauthy /app/rauthy
-COPY deploy/rauthy/config.toml /etc/rauthy/config.toml
-COPY deploy/rauthy/entrypoint.sh /entrypoint.sh
+COPY config.toml /etc/rauthy/config.toml
+COPY entrypoint.sh /entrypoint.sh
 
 RUN chmod 0644 /etc/rauthy/config.toml \
  && chmod 0755 /entrypoint.sh
