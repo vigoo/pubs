@@ -1,0 +1,9 @@
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "deploy/rauthy/Dockerfile"
+
+[deploy]
+# Embedded Hiqlite/SQLite on a Railway Persistent Volume (/app/data) requires 1 replica.
+numReplicas = 1
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 10

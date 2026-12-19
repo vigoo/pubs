@@ -1,6 +1,6 @@
-# Deploying Pubs on Railway (Single-Executable Golem 1.6.4)
+# Deploying Pubs on Railway (Single-Executable Golem 1.6.5)
 
-This directory contains everything needed to run **Pubs** on a single [Railway](https://railway.com) service powered by Golem 1.6.4's all-in-one single-executable server (`golemservices/golem:v1.6.4`) with persistent SQLite + blob storage on a Railway Volume.
+This directory contains everything needed to run **Pubs** on a single [Railway](https://railway.com) service powered by Golem 1.6.5's all-in-one single-executable server (`golemservices/golem:v1.6.5`) with persistent SQLite + blob storage on a Railway Volume.
 
 ## Architecture on Railway
 
@@ -9,8 +9,8 @@ Railway routes public HTTPS traffic to a single container `$PORT`. Using Golem 1
 | Hostname | Routed Surface | Authentication |
 |---|---|---|
 | `GOLEM_MANAGEMENT_HOST` (e.g. `golem-api.yourdomain.com`) | Golem Management API (`golem deploy`, `golem api ...`) | `GOLEM_ADMIN_TOKEN` (static bearer token) |
-| `PUBS_PUBLIC_DOMAIN` (e.g. `pubs.yourdomain.com`) | Pubs Web UI (`/`) + HTTP API (`/api/*`) | Public read-only; Google OIDC (`google-oidc`) + email allowlist for edits |
-| `PUBS_MCP_DOMAIN` (e.g. `mcp.pubs.yourdomain.com`) | Streamable HTTP MCP Server (`/mcp`) | Google OIDC (`google-oidc-mcp`) |
+| `PUBS_PUBLIC_DOMAIN` (e.g. `pubs.yourdomain.com`) | Pubs Web UI (`/`) + HTTP API (`/api/*`) | OIDC login required (`rauthy-oidc` or `google-oidc`) + email allowlist for edits & admin ban list |
+| `PUBS_MCP_DOMAIN` (e.g. `mcp.pubs.yourdomain.com`) | Streamable HTTP MCP Server (`/mcp`) | OIDC (`rauthy-oidc-mcp` or `google-oidc-mcp`) |
 
 All durable agent state (`registry.db`, `shard_manager.db`, `scheduler.db`, `gateway-sessions.db`, `kv-store/*.db`, `blobs/`) persists on a single Railway Volume mounted at `/var/lib/golem`.
 
@@ -20,7 +20,7 @@ All durable agent state (`registry.db`, `shard_manager.db`, `scheduler.db`, `gat
 
 ## Step 1: Generate Production Secrets
 
-Golem 1.6 refuses to bind non-loopback listeners while well-known development secrets are active, and [`deploy/entrypoint.sh`](./entrypoint.sh) enforces strict validation at boot (verifying base64 decoding to ≥ 32 raw bytes, rejecting well-known dev keys, and enforcing distinct HMAC vs session keys). Generate three independent secrets locally:
+Golem 1.6 refuses to bind non-loopback listeners while well-known development secrets are active. Generate three independent secrets locally:
 
 ```bash
 # 1. Management API admin token (>= 16 chars, ASCII letters/digits/-/_)
@@ -65,7 +65,12 @@ curl -fsSL "https://${GOLEM_MANAGEMENT_HOST}/healthcheck"
 
 ---
 
-## Step 3: Configure Google OAuth 2.0 & Railway CLI Profile
+## Step 3: Configure OIDC Authentication & Railway CLI Profile
+
+> **Recommended (Self-Hosted Rauthy — Passkeys, Email/Password Registration + Optional Google):**
+> See [`deploy/rauthy/README.md`](./rauthy/README.md) to deploy a lightweight self-hosted Rauthy OIDC service on Railway with Mailfence SMTP and register `rauthy-oidc` / `rauthy-oidc-mcp`.
+>
+> Alternatively, to use Google OAuth 2.0 directly without a self-hosted IdP:
 
 In [Google Cloud Console → APIs & Services → Credentials](https://console.cloud.google.com/apis/credentials):
 

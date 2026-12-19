@@ -115,7 +115,7 @@ pub fn require_editor(
           "Agent '\{ap.agent_id.agent_id}' is not authorized to perform interactive editor mutations",
         ),
       )
-    Anonymous => Err(Forbidden("Sign in with an authorized Google account to edit"))
+    Anonymous => Err(Forbidden("Sign in with an authorized account to edit"))
   }
 }
 

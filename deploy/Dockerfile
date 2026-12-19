@@ -1,8 +1,8 @@
-# Single-executable Golem 1.6.4 container for Railway.
+# Single-executable Golem 1.6.5 container for Railway.
 # Official multi-arch image (`linux/amd64` + `linux/arm64`) containing the all-in-one
 # `golem` server binary, running as non-root UID/GID 65534 via `/usr/bin/tini` + `setpriv`
 # after fixing Railway persistent volume ownership on `/var/lib/golem`.
-FROM golemservices/golem:v1.6.4
+FROM golemservices/golem:v1.6.5
 
 USER root
 

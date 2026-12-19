@@ -1,4 +1,4 @@
-# Single-executable Golem 1.6.4 server configuration for Railway.
+# Single-executable Golem 1.6.5 server configuration for Railway.
 #
 # All secrets and the public management hostname are injected at runtime by
 # deploy/entrypoint.sh via GOLEM__* environment variables — NEVER commit secrets here.

@@ -154,7 +154,7 @@ fn view_auth_editor_bar(
     let sign_in_title = if s.is_localhost {
       "Sign in (local test auth)"
     } else {
-      "Sign in with Google"
+      "Sign in"
     }
     let auth_btns : Array[@html.Html] = [
       @html.button(

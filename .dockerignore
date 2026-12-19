@@ -4,3 +4,6 @@
 !deploy/Dockerfile
 !deploy/golem-railway.toml
 !deploy/entrypoint.sh
+!deploy/rauthy/Dockerfile
+!deploy/rauthy/config.toml
+!deploy/rauthy/entrypoint.sh

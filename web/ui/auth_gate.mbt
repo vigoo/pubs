@@ -54,7 +54,7 @@ pub fn view_auth_gate(
     card_body.push(
       @html.p(
         class="auth-gate-copy",
-        "This personal travel atlas is private. Sign in with your Google account to browse the map and venues.",
+        "This personal travel atlas is private. Sign in to browse the map and venues.",
       ),
     )
     if s.auth_error is Some(err) {
@@ -77,7 +77,7 @@ pub fn view_auth_gate(
         } else if s.is_localhost {
           "Sign in (Local Admin)"
         } else {
-          "Sign in with Google"
+          "Sign in"
         },
       ),
     ]

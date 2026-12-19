@@ -67,7 +67,7 @@ async fn CatalogAgent::authorize_reader(
     Oidc(oidc) => {
       if !(oidc.email_verified is Some(true)) {
         return Err(
-          Forbidden("A verified Google email address is required to access Pubs"),
+          Forbidden("A verified email address is required to access Pubs"),
         )
       }
       let raw_email = match oidc.email {
@@ -155,7 +155,7 @@ async fn CatalogAgent::authorize_reader(
         ban_reason: None,
       })
     Agent(_) | Anonymous =>
-      Err(Forbidden("Sign in with Google to view this catalog"))
+      Err(Forbidden("Sign in to view this catalog"))
   }
 }
 

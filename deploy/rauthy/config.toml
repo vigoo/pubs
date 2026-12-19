@@ -1,0 +1,48 @@
+# Static non-secret configuration for self-hosted Rauthy v0.38.4 on Railway.
+# All secrets and credentials are provided directly via Rauthy's native environment
+# variables in Railway (see deploy/rauthy/README.md).
+
+[server]
+listen_address = "0.0.0.0"
+scheme = "http"
+pub_url = "auth.pubs.vigoo.dev"
+proxy_mode = true
+metrics_enable = false
+swagger_ui_enable = false
+# Railway's edge proxy overwrites X-Forwarded-For / X-Real-IP on public traffic
+# and forwards over private/CGNAT space. Override via TRUSTED_PROXIES if needed.
+trusted_proxies = [
+  "100.64.0.0/10",
+  "10.0.0.0/8",
+  "172.16.0.0/12",
+  "192.168.0.0/16",
+  "127.0.0.1/32",
+  "fd00::/8",
+  "::1/128",
+]
+
+[webauthn]
+rp_id = "auth.pubs.vigoo.dev"
+# Rauthy strictly validates that rp_origin includes the explicit port (`:443`).
+rp_origin = "https://auth.pubs.vigoo.dev:443"
+rp_name = "Pubs"
+
+[database]
+hiqlite = true
+
+[cluster]
+node_id = 1
+nodes = ["1 127.0.0.1:8100 127.0.0.1:8200"]
+data_dir = "/app/data"
+insecure_cookie = false
+
+[user_registration]
+enable = true
+# Prevents trivial email-ban evasion via `user+tag@domain.com` aliases.
+reject_plus_subaddressing = true
+
+[email]
+sub_prefix = "Pubs"
+smtp_url = "smtp.mailfence.com"
+smtp_port = 465
+smtp_tls_mode = "tls"

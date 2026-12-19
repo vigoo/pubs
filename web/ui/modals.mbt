@@ -1135,7 +1135,7 @@ fn view_users_modal(
   }
   modal_shell(
     "Users & Access Control",
-    "All Google accounts that have signed in. Banned accounts are immediately denied access.",
+    "All accounts that have signed in. Banned accounts are immediately denied access.",
     busy,
     body,
     emit,
