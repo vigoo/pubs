@@ -58,8 +58,8 @@ agents:
         config:
           public_origin: "https://pubs.vigoo.dev/"
           auth_mode: "pkce"
-          pkce_authorize_url: "/.golem/oidc/01a26fca-3264-7343-b90a-2f7194a90423/authorize"
-          pkce_token_url: "/.golem/oidc/01a26fca-3264-7343-b90a-2f7194a90423/token"
+          pkce_authorize_url: "/.golem/oidc/01a28e5e-7a41-7f20-a2a1-c29bef3e8d21/authorize"
+          pkce_token_url: "/.golem/oidc/01a28e5e-7a41-7f20-a2a1-c29bef3e8d21/token"
   CatalogAgent:
     presets:
       app-env:local:
@@ -107,9 +107,9 @@ httpApi:
         agents:
           WebAssetsAgent: {}
           AuthAgent:
-            securityScheme: google-oidc
+            securityScheme: rauthy-oidc
           CatalogAgent:
-            securityScheme: google-oidc
+            securityScheme: rauthy-oidc
 
 mcp:
   deployments:
@@ -121,4 +121,4 @@ mcp:
       - domain: mcp.pubs.vigoo.dev
         agents:
           CatalogAgent:
-            securityScheme: google-oidc-mcp
+            securityScheme: rauthy-oidc-mcp
