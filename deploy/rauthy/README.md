@@ -96,7 +96,7 @@ In Rauthy Admin UI → **Clients → Add New Client**:
 - **Client ID:** `pubs`
 - **Confidential:** `true` (checked)
 - **Flows:** `authorization_code` (enable `refresh_token` if you want long-lived MCP sessions)
-- **PKCE Challenges:** `S256`
+- **PKCE Challenges:** leave **unchecked** (Golem enforces `S256` PKCE between Browser ↔ Golem, and uses confidential `client_secret` authentication between Golem ↔ Rauthy without a second `code_challenge`)
 - **Redirect URIs:**
   - `https://pubs.vigoo.dev/auth/callback`
   - `https://mcp.pubs.vigoo.dev/mcp/oauth/callback`
@@ -139,7 +139,7 @@ export RAUTHY_ISSUER="https://auth.pubs.vigoo.dev/auth/v1/"
 export RAUTHY_CLIENT_ID="pubs"
 export RAUTHY_CLIENT_SECRET="<paste-secret-from-step-4A>"
 
-# 1. Web UI + HTTP API scheme
+# 1. Web UI + HTTP API scheme (PKCE Bearer mode for SPA + real Sign-out)
 golem -E railway api security-scheme create rauthy-oidc \
   --provider-type custom \
   --custom-provider-name "Pubs Auth" \
@@ -147,6 +147,9 @@ golem -E railway api security-scheme create rauthy-oidc \
   --client-id "$RAUTHY_CLIENT_ID" \
   --client-secret "$RAUTHY_CLIENT_SECRET" \
   --redirect-url "https://pubs.vigoo.dev/auth/callback" \
+  --login-mode authorization-code-pkce \
+  --frontend-redirect-uri "https://pubs.vigoo.dev/" \
+  --frontend-origin "https://pubs.vigoo.dev" \
   --scope openid --scope email --scope profile
 
 # 2. MCP scheme

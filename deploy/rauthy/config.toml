@@ -36,6 +36,10 @@ nodes = ["1 127.0.0.1:8100 127.0.0.1:8200"]
 data_dir = "/app/data"
 insecure_cookie = false
 
+[access]
+# Always show the "Password forgotten?" link on the login page (not only after a failed login).
+password_reset_link_always = true
+
 [user_registration]
 enable = true
 # Prevents trivial email-ban evasion via `user+tag@domain.com` aliases.
